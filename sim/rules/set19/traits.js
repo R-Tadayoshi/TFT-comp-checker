@@ -3,11 +3,16 @@
 
 // Active tier of each trait for one team: counts unique champions (summons do not count).
 export function activeTraits(data, specs) {
-  const names = new Set(specs.filter((s) => !s.summon).map((s) => s.name));
   const count = new Map();
-  for (const n of names) {
-    const c = data.champions.find((x) => x.name === n);
-    for (const t of (c && c.traits) || []) count.set(t, (count.get(t) || 0) + 1);
+  const seen = new Set();
+  for (const s of specs) {
+    if (s.summon) continue;
+    const c = data.champions.find((x) => x.name === s.name);
+    const own = seen.has(s.name) ? [] : (c && c.traits) || [];
+    seen.add(s.name);
+    // Emblems add their trait to the holder (if the holder does not have it already).
+    const extra = (s.extraTraits || []).filter((t) => !((c && c.traits) || []).includes(t));
+    for (const t of [...own, ...extra]) count.set(t, (count.get(t) || 0) + 1);
   }
   const active = new Map();
   for (const t of data.traits) {
