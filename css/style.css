@@ -331,3 +331,5 @@ input[type='search']::placeholder { color: var(--dim); }
 .real-line { display: block; margin-top: 2px; }
 .miss-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .miss-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.comp-pick { display: flex; flex-direction: column; gap: 4px; }
+.comp-pick select { max-width: 320px; }

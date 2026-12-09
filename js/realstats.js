@@ -14,13 +14,31 @@ export async function loadRealStats(url = 'data/item-stats.json') {
   } catch { return null; }
 }
 
-// Picks the comp context: the board's main trait if that champion has enough games in it.
+export const MIN_COMP_GAMES = 40; // a comp needs this many full builds of the champion to be offered
+
+// The comps (main traits) a champion has enough games in, most played first: [{ trait, n, avg }].
+export function compsFor(stats, champName) {
+  const u = stats && stats.units && stats.units[champName];
+  if (!u || !u.byTrait) return [];
+  return Object.entries(u.byTrait).filter(([, t]) => t.n >= MIN_COMP_GAMES)
+    .map(([trait, t]) => ({ trait, n: t.n, avg: t.avg })).sort((a, b) => b.n - a.n);
+}
+
+// Picks the games to use: one comp (its main trait) when it has enough games, otherwise all of the champion's games.
 export function context(stats, champName, mainTrait) {
   const u = stats && stats.units && stats.units[champName];
   if (!u) return null;
   const t = mainTrait && u.byTrait && u.byTrait[mainTrait];
-  if (t && t.n >= 40) return { label: `${champName} in ${mainTrait} comps`, n: t.n, avg: t.avg, items: t.items, builds: u.builds, trait: mainTrait };
-  return { label: champName, n: u.n, avg: u.avg, items: u.items, builds: u.builds, trait: null };
+  if (t && t.n >= MIN_COMP_GAMES) return { label: `${champName} in ${mainTrait} comps`, n: t.n, avg: t.avg, items: t.items, builds: t.builds || u.builds, trait: mainTrait };
+  return { label: `${champName} (all comps)`, n: u.n, avg: u.avg, items: u.items, builds: u.builds, trait: null };
+}
+
+// How much to trust a number based on n games.
+export function confidence(n) {
+  if (n >= 100) return { level: 3, label: 'solid' };
+  if (n >= 30) return { level: 2, label: 'fair' };
+  if (n >= 10) return { level: 1, label: 'few games' };
+  return { level: 0, label: 'very few games' };
 }
 
 // One entry per item: share of full builds, average placement, placement gain (shrunk), and a ranking score.
@@ -85,7 +103,7 @@ export function replacements(ctx, min = 5) {
     }
     const options = [...alts].filter(([, [k]]) => k >= min).map(([item, [k, sum]]) => ({ item, n: k, avg: sum / k }))
       // best placement first, but a tiny sample cannot beat a solid one by luck alone
-      .sort((a, b) => (a.avg + 1 / Math.sqrt(a.n)) - (b.avg + 1 / Math.sqrt(b.n)));
+      .sort((a, b) => (a.avg + 1.5 / Math.sqrt(a.n)) - (b.avg + 1.5 / Math.sqrt(b.n)));
     out.push({ missing, keep, options: options.slice(0, 3) });
   }
   return { core: { items: core[0], n: core[1], avg: core[2] }, rows: out };

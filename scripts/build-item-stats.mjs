@@ -6,7 +6,7 @@
 //   - base:  how many full-build copies and their average placement,
 //   - items: for each item, how many of those copies held it and their average placement,
 //   - builds: the most played exact 3-item builds with their average placement,
-//   - byTrait: the same item numbers split by the board's main trait (the comp context).
+//   - byTrait: the same numbers for boards running each trait (the comp context).
 // Average placement is biased (strong boards finish high whatever they hold), so the Item lab compares an item
 // with the champion's own average and shrinks small samples towards zero (see js/realstats.js).
 
@@ -26,11 +26,10 @@ const uniqueTrait = new Set(data.traits.filter((t) => t.tiers.length === 1 && t.
 const itemName = (id) => items.get(id) || items.get(id.replace(/_?Radiant$/, '')) || null; // radiant counts as its base item
 const versionOf = (v) => ((/(\d+\.\d+)/.exec(v || '') || [])[1] || '?');
 
-// Board's main trait: the non-unique active trait with the most units (ties: higher tier).
-function mainTrait(p) {
-  const t = (p.traits || []).map((x) => ({ name: traitName.get(x.name) || x.name, units: x.units, tier: x.tier }))
-    .filter((x) => !uniqueTrait.has(x.name)).sort((a, b) => b.units - a.units || b.tier - a.tier)[0];
-  return t ? t.name : null;
+// Every active non-unique trait on the board: a comp is described by the traits it runs (e.g. "Jazz", "Pentakill").
+// A board counts for each of its traits, so "Kayle with Jazz" and "Kayle with Pentakill" can overlap.
+function boardTraits(p) {
+  return (p.traits || []).map((x) => traitName.get(x.name) || x.name).filter((n) => !uniqueTrait.has(n));
 }
 
 const acc = new Map(); // champion -> stats
@@ -49,7 +48,7 @@ for (const f of readdirSync(DIR)) {
   versions[v] = (versions[v] || 0) + 1;
   lobbies++;
   for (const p of m.players) {
-    const main = mainTrait(p);
+    const traitsHere = boardTraits(p);
     for (const u of p.units) {
       const name = champ.get(u.id);
       if (!name) continue;
@@ -60,10 +59,11 @@ for (const f of readdirSync(DIR)) {
       s.n++; s.sum += p.placement; if (p.placement <= 4) s.top4 = (s.top4 || 0) + 1;
       for (const it of new Set(its)) add(s.items, it, p.placement);
       add(s.builds, its.slice().sort().join(' + '), p.placement);
-      if (main) {
-        const t = s.byTrait.get(main) || { n: 0, sum: 0, items: new Map() };
+      for (const main of traitsHere) {
+        const t = s.byTrait.get(main) || { n: 0, sum: 0, items: new Map(), builds: new Map() };
         t.n++; t.sum += p.placement;
         for (const it of new Set(its)) add(t.items, it, p.placement);
+        add(t.builds, its.slice().sort().join(' + '), p.placement);
         s.byTrait.set(main, t);
       }
     }
@@ -72,6 +72,7 @@ for (const f of readdirSync(DIR)) {
 
 const r2 = (x) => Math.round(x * 100) / 100;
 const itemsOut = (m) => Object.fromEntries([...m].map(([k, [n, sum, t4]]) => [k, [n, r2(sum / n), t4]]));
+const buildsOut = (m, min = 2) => [...m].filter(([, [n]]) => n >= min).sort((a, b) => b[1][0] - a[1][0]).map(([k, [n, sum, t4]]) => [k.split(' + '), n, r2(sum / n), t4]);
 const out = {
   meta: { generated: new Date().toISOString(), lobbies, versions, note: 'Copies of each champion with exactly 3 completed items (Thief\'s Gloves excluded); items: [count, average placement, top-4 count].' },
   units: {},
@@ -82,8 +83,8 @@ for (const [name, s] of acc) {
     n: s.n, avg: r2(s.sum / s.n), top4: s.top4 || 0,
     items: itemsOut(s.items),
     // Every exact build seen at least twice: used for the most played builds and for "what if I miss an item" answers.
-    builds: [...s.builds].filter(([, [n]]) => n >= 2).sort((a, b) => b[1][0] - a[1][0]).map(([k, [n, sum, t4]]) => [k.split(' + '), n, r2(sum / n), t4]),
-    byTrait: Object.fromEntries([...s.byTrait].filter(([, t]) => t.n >= 20).map(([k, t]) => [k, { n: t.n, avg: r2(t.sum / t.n), items: itemsOut(t.items) }])),
+    builds: buildsOut(s.builds),
+    byTrait: Object.fromEntries([...s.byTrait].filter(([, t]) => t.n >= 40).map(([k, t]) => [k, { n: t.n, avg: r2(t.sum / t.n), items: itemsOut(t.items), builds: buildsOut(t.builds, 3) }])),
   };
 }
 writeFileSync(OUT, JSON.stringify(out));

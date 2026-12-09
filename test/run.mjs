@@ -394,4 +394,14 @@ ok('stacking-per-attack items stack less on slow attackers', () => {
   });
 }
 
+{
+  const { compsFor, confidence, context } = await import('../js/realstats.js');
+  ok('real-game stats: comps offered only with enough games, and confidence levels', () => {
+    const stats = { units: { Zeri: { n: 300, avg: 4, items: {}, builds: [[['A', 'B', 'C'], 5, 4]], byTrait: { Jazz: { n: 120, avg: 3.9, items: {}, builds: [[['A', 'B', 'D'], 9, 3]] }, Rock: { n: 12, avg: 4, items: {} } } } } };
+    assert.deepEqual(compsFor(stats, 'Zeri').map((x) => x.trait), ['Jazz']);
+    assert.deepEqual(context(stats, 'Zeri', 'Jazz').builds[0][0], ['A', 'B', 'D']); // the comp's own builds
+    assert.equal(confidence(5).level, 0); assert.equal(confidence(15).level, 1); assert.equal(confidence(50).level, 2); assert.equal(confidence(150).level, 3);
+  });
+}
+
 console.log(`\n${n} checks passed`);

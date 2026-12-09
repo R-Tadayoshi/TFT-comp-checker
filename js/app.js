@@ -1,7 +1,7 @@
 import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, bestBuilds, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
-import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, replacements } from './realstats.js';
+import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, replacements, compsFor, confidence } from './realstats.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -360,11 +360,18 @@ function boardMainTrait() {
   active.sort((a, b) => b.count - a.count);
   return active.length ? active[0].name : null;
 }
+// S.compPick[champion id]: '' or missing = automatic (your board's main trait when the unit is on it), 'all', or a trait.
+function compChoice(c) {
+  const pick = (S.compPick || {})[c.id];
+  if (pick === 'all') return null;
+  if (pick) return pick;
+  return S.team.some((u) => u.id === c.id) ? boardMainTrait() : null;
+}
 function realCtx(c) {
   if (!S.real) return null;
-  const onBoard = S.team.some((u) => u.id === c.id);
-  return realContext(S.real, c.name, onBoard ? boardMainTrait() : null);
+  return realContext(S.real, c.name, compChoice(c));
 }
+const confText = (n) => { const k = confidence(n); return k.level >= 2 ? '' : ` · ${k.label}`; };
 
 function traitCounts() {
   const seen = new Map();
@@ -511,7 +518,7 @@ function statTable(base, ref, cols, modeKey, hasT, ctx) {
     if (!b) return h('td', { class: 'num' }, h('span', { class: 'v muted small', text: 'not seen in high-elo games' }));
     return h('td', { class: 'num' },
       h('span', { class: 'v big ' + (b[2] < ctx.avg - 0.05 ? 'up' : b[2] > ctx.avg + 0.05 ? 'down' : ''), text: 'avg ' + b[2].toFixed(2) }),
-      h('small', { class: 'd', text: `${b[1]} games${b[1] < 20 ? ' (few)' : ''}` }));
+      h('small', { class: 'd', text: `${b[1]} games${confText(b[1])}` }));
   };
   const realRow = ctx ? h('tr', { class: 'score-row' },
     h('th', { scope: 'row', title: 'Average placement of boards where this champion held exactly these 3 items, in high-elo games. Lower is better. Small samples are rough.' },
@@ -582,7 +589,7 @@ function rankPanel(c, star, naked, modeKey, extra) {
   const maxAbs = Math.max(0.05, ...rows.map((r) => Math.abs(r[S.sort])));
   const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
   const sortLabel = { score: 'build score', auto: 'auto-attack damage', spell: 'ability output', ehp: 'survivability', real: 'real games' }[S.sort];
-  const realLine = (rr) => (rr ? `Real games: on ${pct(rr.share)} of ${cond ? 'these' : c.name} builds · avg place ${rr.avg.toFixed(2)}${rr.n < 20 ? ` (only ${rr.n} games)` : ''}${rr.gain > 0.05 ? ' (better than usual)' : rr.gain < -0.05 ? ' (worse than usual)' : ''}` : hasReal ? 'Real games: rarely built on this unit' : null);
+  const realLine = (rr) => (rr ? `Real games: on ${pct(rr.share)} of ${cond ? 'these' : c.name} builds · avg place ${rr.avg.toFixed(2)} (${rr.n} games${confText(rr.n)})${rr.gain > 0.05 ? ' (better than usual)' : rr.gain < -0.05 ? ' (worse than usual)' : ''}` : hasReal ? 'Real games: rarely built on this unit' : null);
 
   const list = h('div', { class: 'ranking', role: 'list' },
     shown.map((r) => {
@@ -673,7 +680,7 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
       const its = names.map((x) => byName[x]).filter(Boolean);
       return h('li', { class: 'combo' },
         h('span', { class: 'combo-items' }, its.map((it) => pic(it.icon, it.name, 40))),
-        h('span', { class: 'combo-names' }, h('b', { text: names.join(' · ') }), h('span', { class: 'recipe', text: `${n} games · avg place ${avg.toFixed(2)}` })),
+        h('span', { class: 'combo-names' }, h('b', { text: names.join(' · ') }), h('span', { class: 'recipe', text: `avg place ${avg.toFixed(2)} · ${n} games${confText(n)}` })),
         h('span', null),
         h('button', { class: 'btn small', type: 'button', onclick: () => setBuild('A', its.map((i) => i.id)), text: 'Use as build A' }),
         h('button', { class: 'btn small ghost', type: 'button', onclick: () => { S.compare = true; setBuild('B', its.map((i) => i.id)); }, text: 'Compare as B' }));
@@ -685,7 +692,7 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
     h('ul', { class: 'miss-list' }, rep.rows.map((r) => h('li', null,
       h('b', { text: `Without ${r.missing}: ` }),
       r.options.length
-        ? r.options.map((o, i) => h('span', { class: 'chip', title: `${r.keep.join(' + ')} + ${o.item}`, text: `${i === 0 ? 'best: ' : ''}${o.item} · avg ${o.avg.toFixed(2)} · ${o.n} games` }))
+        ? r.options.map((o, i) => h('span', { class: 'chip', title: `${r.keep.join(' + ')} + ${o.item}`, text: `${i === 0 && o.n >= 10 ? 'best: ' : ''}${o.item} · avg ${o.avg.toFixed(2)} · ${o.n} games${confText(o.n)}` }))
         : h('span', { class: 'muted', text: 'not enough games yet' }))))) : null;
   return h('div', { class: 'builds' },
     realBuilds,
@@ -696,6 +703,21 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
         h('p', { class: 'muted small', text: `Tries every combination of ${S.data.items.length} items at ${star} star, role: ${MODES[modeKey].label}${hasT ? ', including this unit’s trait bonuses' : ''}.${S.data.meta.assumptions ? ' Item effects averaged over a 20s fight (hover an item for details).' : ' Flat stats only.'}` })),
       h('button', { class: 'btn', type: 'button', disabled: S.computing ? '' : null, onclick: run, text: S.computing ? 'Calculating…' : have ? 'Recalculate' : 'Find the best builds' })),
     body);
+}
+
+// Which games the real-game numbers come from: all of this champion's games, or only boards running a given trait.
+function compSelect(c) {
+  const comps = S.real ? compsFor(S.real, c.name) : [];
+  if (!comps.length) return null;
+  const pick = (S.compPick || {})[c.id] || '';
+  const auto = S.team.some((u) => u.id === c.id) ? boardMainTrait() : null;
+  const autoOk = auto && comps.some((x) => x.trait === auto);
+  return h('label', { class: 'comp-pick' },
+    h('span', { class: 'muted small', text: 'Real games from' }),
+    h('select', { 'aria-label': 'Which games to use', onchange: (e) => { S.compPick = { ...(S.compPick || {}), [c.id]: e.target.value }; S.builds = null; render(); } },
+      h('option', { value: '', selected: pick === '' ? '' : null, text: autoOk ? `Your board: ${auto} comps` : 'All comps (automatic)' }),
+      h('option', { value: 'all', selected: pick === 'all' ? '' : null, text: `All ${c.name} games` }),
+      comps.map((x) => h('option', { value: x.trait, selected: pick === x.trait ? '' : null, text: `With ${x.trait} (${x.n} builds, avg ${x.avg.toFixed(2)})` }))));
 }
 
 function renderLab() {
@@ -746,6 +768,7 @@ function renderLab() {
         title: k === guess ? 'Suggested from the unit’s stats and ability' : '',
         onclick: () => { ref.mode = k; S.builds = null; persist(); render(); }, text: m.label }))),
     !S.team.includes(ref) ? h('button', { class: 'btn', type: 'button', onclick: () => addUnit(ref.id), text: 'Add to comp' }) : null,
+    compSelect(c),
   );
 
   const ability = h('details', { class: 'ability' },
