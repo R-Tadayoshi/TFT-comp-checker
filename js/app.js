@@ -481,7 +481,7 @@ function cell(row, v, base, isBase) {
 }
 
 // base = unit with nothing, ref = unit with its trait bonuses (or the same when there are none)
-function statTable(base, ref, cols, modeKey, hasT) {
+function statTable(base, ref, cols, modeKey, hasT, ctx) {
   const nb = withExtras(base, base);
   const nt = withExtras(ref, base);
   const bigScore = (d, on) => h('td', { class: 'num' }, h('span', { class: 'v big ' + (d > 0.0005 ? 'up' : d < -0.0005 ? 'down' : ''), text: on ? signed(d, (x) => pct(x, 1)) : '—' }));
@@ -491,7 +491,8 @@ function statTable(base, ref, cols, modeKey, hasT) {
     hasT ? h('th', { scope: 'col', class: 'num', text: 'With traits' }) : null,
     ...cols.map((c) => h('th', { scope: 'col', class: 'num', text: c.label })));
   const scoreRow = h('tr', { class: 'score-row' },
-    h('th', { scope: 'row' }, 'Build score ', h('small', { text: MODES[modeKey].label + (hasT ? ', items on top of traits' : '') })),
+    h('th', { scope: 'row', title: 'An estimate from the items\u2019 stats and a simplified fight model. Many item effects (shields, burn, untargetable, combos) are only roughly counted, so real games are the better guide when they exist.' },
+      'Calculated score ', h('small', { text: MODES[modeKey].label + (hasT ? ', items on top of traits' : '') + ' · an estimate' })),
     h('td', { class: 'num' }, h('span', { class: 'v', text: '—' })),
     hasT ? h('td', { class: 'num' }, h('span', { class: 'v', text: '—' })) : null,
     ...cols.map((c) => bigScore(scoreOf(c.stats, ref, modeKey) - 1, c.items.length)));
@@ -501,7 +502,24 @@ function statTable(base, ref, cols, modeKey, hasT) {
       cell(r, nb[r.k], null, true),
       hasT ? cell(r, nt[r.k], nb[r.k], false) : null,
       ...cols.map((c) => cell(r, withExtras(c.stats, base)[r.k], nt[r.k], false))));
-  return h('table', { class: 'stats' }, h('thead', null, head), h('tbody', null, scoreRow, body));
+  // Real-game result of the exact build (all 3 items), when high-elo players played it often enough.
+  const realCell = (c) => {
+    if (!ctx || !ctx.builds) return h('td', { class: 'num' }, h('span', { class: 'v muted', text: '—' }));
+    if (c.items.length < 3) return h('td', { class: 'num' }, h('span', { class: 'v muted small', text: 'needs 3 items' }));
+    const key = c.items.map((i) => i.name).sort().join('|');
+    const b = ctx.builds.find((x) => x[0].slice().sort().join('|') === key);
+    if (!b) return h('td', { class: 'num' }, h('span', { class: 'v muted small', text: 'not seen in high-elo games' }));
+    return h('td', { class: 'num' },
+      h('span', { class: 'v big ' + (b[2] < ctx.avg - 0.05 ? 'up' : b[2] > ctx.avg + 0.05 ? 'down' : ''), text: 'avg ' + b[2].toFixed(2) }),
+      h('small', { class: 'd', text: `${b[1]} games${b[1] < 20 ? ' (few)' : ''}` }));
+  };
+  const realRow = ctx ? h('tr', { class: 'score-row' },
+    h('th', { scope: 'row', title: 'Average placement of boards where this champion held exactly these 3 items, in high-elo games. Lower is better. Small samples are rough.' },
+      'Real games ', h('small', { text: `avg placement, lower is better · ${ctx.label} usually ${ctx.avg.toFixed(2)}` })),
+    h('td', { class: 'num' }, h('span', { class: 'v', text: '—' })),
+    hasT ? h('td', { class: 'num' }, h('span', { class: 'v', text: '—' })) : null,
+    ...cols.map(realCell)) : null;
+  return h('table', { class: 'stats' }, h('thead', null, head), h('tbody', null, realRow, scoreRow, body));
 }
 
 function slotRow(which) {
@@ -739,7 +757,7 @@ function renderLab() {
     slotRow('A'),
     S.compare ? slotRow('B') : h('button', { class: 'link', type: 'button', onclick: () => { S.compare = true; S.edit = 'B'; S.slot = 0; render(); }, text: '+ Compare with a second build' }),
     tnotes,
-    statTable(base, naked, cols, modeKey, hasT),
+    statTable(base, naked, cols, modeKey, hasT, enoughData(realCtx(c)) ? realCtx(c) : null),
     ability);
 
   box.replaceChildren(head, h('div', { class: 'lab-grid' }, left, rankPanel(c, ref.star, naked, modeKey, extra)), buildsPanel(c, ref.star, modeKey, extra, hasT));
