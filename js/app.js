@@ -65,7 +65,7 @@ const S = {
   team: [], cap: 9,
   ref: null,                 // unit shown in the item lab: { id, star, items[], mode? }
   edit: 'A', slot: 0, B: [], compare: false,
-  sort: 'score', sortTouched: false, real: null, itemQ: '', itemComp: '', showAll: false,
+  sort: 'score', sortTouched: false, real: null, itemQ: '', have: {}, showAll: false,
   filters: { q: '', cost: 0, trait: '' },
   builds: null, computing: false,
   rules: {}, tinfo: null, traitsOn: true,
@@ -600,7 +600,8 @@ function rankPanel(c, star, naked, modeKey, extra) {
 
   const needle = S.itemQ.trim().toLowerCase();
   if (needle) rows = rows.filter((r) => r.it.name.toLowerCase().includes(needle));
-  if (S.itemComp) rows = rows.filter((r) => r.it.components.includes(S.itemComp));
+  const haveAny = Object.values(S.have).some((n) => n > 0);
+  if (haveAny) rows = rows.filter((r) => { const [a, b] = r.it.components; return a === b ? (S.have[a] || 0) >= 2 : (S.have[a] || 0) >= 1 && (S.have[b] || 0) >= 1; });
   rows.sort((a, b) => b[S.sort] - a[S.sort] || a.it.name.localeCompare(b.it.name));
   const shown = S.showAll ? rows : rows.slice(0, 12);
   const maxAbs = Math.max(0.05, ...rows.map((r) => Math.abs(r[S.sort])));
@@ -639,12 +640,13 @@ function rankPanel(c, star, naked, modeKey, extra) {
     [...(hasReal ? [['real', 'Most built in high-elo games']] : []), ['score', 'Best overall (calculated)'], ['auto', 'Auto-attack damage'], ['spell', 'Ability output'], ['ehp', 'Survivability']]
       .map(([v, l]) => h('option', { value: v, text: l, selected: S.sort === v ? '' : null })));
 
-  const chips = h('div', { class: 'comp-chips', role: 'group', 'aria-label': 'Filter items by component' },
-    h('button', { class: 'cchip' + (!S.itemComp ? ' on' : ''), type: 'button', 'aria-pressed': String(!S.itemComp), onclick: () => { S.itemComp = ''; render(); }, text: 'All' }),
-    S.data.components.map((k) => h('button', {
-      class: 'cchip' + (S.itemComp === k.id ? ' on' : ''), type: 'button', 'aria-pressed': String(S.itemComp === k.id), title: k.name,
-      onclick: () => { S.itemComp = S.itemComp === k.id ? '' : k.id; render(); },
-    }, pic(k.icon, k.name, 22, 'sq'), h('span', { text: k.name }))));
+  const chips = h('div', { class: 'comp-chips', role: 'group', 'aria-label': 'Components you have' },
+    h('span', { class: 'muted small', text: 'I have these components (click again for a second one):' }),
+    S.data.components.map((k) => { const n = S.have[k.id] || 0; return h('button', {
+      class: 'cchip' + (n ? ' on' : ''), type: 'button', 'aria-pressed': String(!!n), title: k.name,
+      onclick: () => { const v = ((S.have[k.id] || 0) + 1) % 3; if (v) S.have[k.id] = v; else delete S.have[k.id]; render(); },
+    }, pic(k.icon, k.name, 22, 'sq'), h('span', { text: k.name + (n > 1 ? ' ×2' : '') })); }),
+    haveAny ? h('button', { class: 'link', type: 'button', onclick: () => { S.have = {}; render(); }, text: 'Clear' }) : null);
 
   const search = h('input', { type: 'search', placeholder: 'Search an item', 'aria-label': 'Search items', value: S.itemQ, autocomplete: 'off', 'data-fk': 'itemq',
     oninput: (e) => { S.itemQ = e.target.value; render(); } });
@@ -652,6 +654,7 @@ function rankPanel(c, star, naked, modeKey, extra) {
   return h('div', { class: 'rank' },
     h('div', { class: 'rank-head' },
       h('h3', { class: 'h3', text: `Best item for slot ${slot + 1} of build ${S.edit}` }),
+      haveAny ? h('p', { class: 'muted small', text: rows.length ? `Only items you can build from your components, best first (${rows.length}).` : 'No item can be built from those components.' }) : null,
       h('p', { class: 'muted small' }, S.sort === 'real'
         ? `Ranked by how often high-elo players built each item, in ${realBasis}. Click an item to put it in the highlighted slot.`
         : `Percentages show how ${sortLabel} changes versus ${baseItems.length ? 'the rest of the build' : 'a unit with no items'}. Click an item to put it in the highlighted slot.`)),
