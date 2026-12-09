@@ -1,0 +1,39 @@
+# Simulator assumptions
+
+Every rule here is a guess about the game, not taken from Riot data. Change one in `sim/core/fight.js` (RULES) or the
+set's rules folder, then re-run `node test/sim.mjs` and the calibration.
+
+## Core (all sets)
+| Rule | Value | Where |
+|---|---|---|
+| Time step | 0.05 s | RULES.dt |
+| Fight time limit | 30 s, then judged by remaining Health share | RULES.timeLimit, harness.js |
+| Movement | 0.45 s per hex, shortest path, hex taken when the move starts | RULES.moveSecondsPerHex |
+| Targeting | nearest enemy, random tie-break, keep target until it dies or becomes untargetable | Fight.act |
+| Projectiles | instant (no travel time) | Fight.attack |
+| Mana per attack | 10 | RULES.manaPerAttack |
+| Mana from damage taken | 1% of pre-mitigation + 3% of post-mitigation, max 42.5 per hit | RULES.manaFromDamage* |
+| Cast | default 0.5 s cast and mana lock | RULES.castSeconds |
+| Abilities crit | only with Precision (or when a script says so) | Fight.damage |
+| Statuses | the same status from several sources does not stack; strongest/longest kept | Fight.status |
+| Attack speed cap | 5.0 | RULES.asCap |
+
+## Set 19 items (`sim/rules/set19/items.js`)
+| Item | Guess |
+|---|---|
+| Edge of Night | "briefly untargetable" = 1 s |
+| Bloodthirster, Protector's Vow | shield lasts 5 s |
+| Gargoyle Stoneplate | "enemies targeting the holder" = enemies whose current target is the holder |
+| Titan's Resolve | a stack per attack and per hit taken, no internal cooldown |
+| Thief's Gloves | random items not simulated, components' stats only |
+
+## Set 19 units (`sim/rules/set19/units.js`)
+| Unit | Tier | Guess |
+|---|---|---|
+| Kayle | A | no mana during her 4 s active; she keeps attacking while it runs; on-hit damage counts as ability damage (can crit with Precision) |
+| every other unit | C | generic ability sized by cost and role: not the real ability |
+
+## Not modelled yet
+- Trait bonuses (all of Set 19), set mechanics, augments.
+- Locke (no published Health in the source), Infernal Idol (not in the champion list: probably a summon).
+- Real abilities of everyone except Kayle.

@@ -1,0 +1,53 @@
+name: Download real lobbies for simulator testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      matches:
+        description: 'How many lobbies to download'
+        default: '100'
+      platform:
+        description: 'Ladder platform (euw1, na1, kr, ...)'
+        default: 'euw1'
+      region:
+        description: 'Match region (europe, americas, asia, sea)'
+        default: 'europe'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-matches
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Lobbies live on their own branch so they never trigger a site deploy.
+      - name: Get existing lobbies
+        run: |
+          git fetch origin match-data || true
+          mkdir -p data/matches
+          if git rev-parse --verify origin/match-data >/dev/null 2>&1; then
+            git --work-tree=data/matches checkout origin/match-data -- . 2>/dev/null || true
+            git reset -q
+          fi
+      - name: Download
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+        run: node scripts/fetch-matches.mjs --matches "${{ inputs.matches }}" --platform "${{ inputs.platform }}" --region "${{ inputs.region }}" --out data/matches
+      - name: Save to the match-data branch
+        run: |
+          cd data/matches
+          git init -q -b match-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Lobbies $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" match-data

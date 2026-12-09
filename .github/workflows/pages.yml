@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 22
       - name: Run tests
-        run: node test/run.mjs
+        run: node test/run.mjs && node test/sim.mjs
       - name: Download the current set's data
         run: node scripts/build-data.mjs
         continue-on-error: true   # if this fails, the site falls back to loading data in the browser
