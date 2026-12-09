@@ -338,3 +338,5 @@ input[type='search']::placeholder { color: var(--dim); }
 .finder .need { display:inline-flex; align-items:center; gap:4px; font-size:.78rem; opacity:.85; }
 .finder .need.lack { color:#e0a96d; opacity:1; }
 .finder .need.ok { color:#7fc79a; opacity:1; }
+
+.finder-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }

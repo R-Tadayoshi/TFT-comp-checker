@@ -673,7 +673,7 @@ function buildFinder(c) {
   const names = held.map((i) => i.name);
   const byName = Object.fromEntries(S.data.items.map((i) => [i.name, i]));
   const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
-  const all = buildsWith(ctx, names);
+  const all = buildsWith(ctx, names, 5, 30, S.finderSort || 'place');
   const shown = S.finderAll ? all : all.slice(0, 5);
   const need = (its) => {
     const cnt = {};
@@ -703,8 +703,9 @@ function buildFinder(c) {
       h('button', { class: 'btn small', type: 'button', onclick: () => setBuild(S.edit, its.map((i) => i.id)), text: 'Use this build' }));
   });
   return h('div', { class: 'real-builds finder' },
-    h('h3', { class: 'h3', text: title }),
-    h('p', { class: 'muted small', text: `From ${ctx.label}. Average placement (lower is better) against ${c.name}'s usual ${ctx.avg.toFixed(2)}. Ranked with a correction for small samples, so a build seen in a handful of games doesn't jump to the top. Click items in the build above to narrow it down.` }),
+    h('div', { class: 'finder-head' }, h('h3', { class: 'h3', text: title }),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Sort builds' }, [['place', 'Best placement'], ['played', 'Most played']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String((S.finderSort || 'place') === k), onclick: () => { S.finderSort = k; render(); }, text: l })))),
+    h('p', { class: 'muted small', text: `From ${ctx.label}. Average placement (lower is better) against ${c.name}'s usual ${ctx.avg.toFixed(2)}. Placement ranking corrects for small samples and hides builds under about 2% of the unit's games. These are Master+ games only, so numbers differ from sites that count every rank. Click items in the build above to narrow it down.` }),
     all.length ? h('ol', { class: 'combos' }, rows) : h('p', { class: 'muted small', text: held.length ? 'No recorded builds have all of these items yet. Try removing one, or look at what players built instead below.' : 'Not enough games yet.' }),
     all.length > 5 ? h('button', { class: 'link', type: 'button', onclick: () => { S.finderAll = !S.finderAll; render(); }, text: S.finderAll ? 'Show fewer' : `Show all ${all.length} builds` }) : null);
 }

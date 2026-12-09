@@ -112,10 +112,12 @@ export function replacements(ctx, min = 5) {
 
 // Full builds that contain every held item, best first. Placement is shrunk toward the champion's average so a
 // build seen in 4 games can't outrank one seen in 140 on luck alone.
-export function buildsWith(ctx, held, minGames = 5, prior = 30) {
+export function buildsWith(ctx, held, minGames = 5, prior = 30, sortBy = 'place') {
   if (!ctx || !ctx.builds) return [];
+  // a build must also be a real share of the unit's games (about 2%), so a 9-game fluke can't sit in the top 5
+  minGames = Math.max(minGames, Math.round(ctx.n * 0.02));
   return ctx.builds
     .filter((b) => b[1] >= minGames && held.every((x) => b[0].includes(x)) && !b[0].includes("Thief's Gloves"))
     .map(([items, n, avg, top4]) => ({ items, n, avg, top4: top4 == null ? null : top4 / n, delta: avg - ctx.avg, adj: (avg * n + ctx.avg * prior) / (n + prior) }))
-    .sort((a, b) => a.adj - b.adj);
+    .sort((a, b) => (sortBy === 'played' ? b.n - a.n : a.adj - b.adj));
 }
