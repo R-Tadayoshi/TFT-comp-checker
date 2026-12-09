@@ -14,21 +14,23 @@ const mine = (kItems) => [
   S('Swain', 2, [], 1, 3), S('Galio', 2, [], 2, 6),
   S('Kayle', 2, kItems, 3, 0), S('Mel', 2, ['Void Staff', 'Spear of Shojin'], 3, 1), S('Bard', 2, [], 3, 2), S('Olaf', 2, [], 3, 6),
 ];
-// A generic strong mid-game enemy: two tanks with defensive items, an AD carry and an AP carry.
-const enemy = () => [
+// Mirror match: the same comp, Kayle with the ladder's most common build.
+const enemy = () => mine(["Guinsoo's Rageblade", 'Jeweled Gauntlet', 'Void Staff']);
+const enemyOld = () => [
   S('Garen', 2, ["Warmog's Armor", 'Bramble Vest', 'Dragon\'s Claw'], 0, 3), S('Swain', 2, [], 0, 2), S('Galio', 2, [], 0, 4),
   S('Jinx', 2, ["Guinsoo's Rageblade", 'Infinity Edge', 'Last Whisper'], 3, 0), S('Ahri', 2, ['Jeweled Gauntlet', "Archangel's Staff", 'Blue Buff'], 3, 6),
   S('Bard', 2, [], 3, 3), S('Olaf', 2, [], 1, 3),
 ];
 
 const t0 = Date.now();
-const base = simulate(() => [mine([]), enemy()], { runs: RUNS });
+const run = (k) => simulate(() => { const a = mine(k), b = enemy(); set19.applyTraits(data, a); set19.applyTraits(data, b); return [a, b]; }, { runs: RUNS });
+const base = run([]);
 const kayle = (r) => r.units.find((u) => u.team === 0 && u.name === 'Kayle');
 const b = kayle(base);
 const rows = data.items.map((it) => {
-  const r = simulate(() => [mine([it.name]), enemy()], { runs: RUNS });
+  const r = run([it.name]);
   return { item: it.name, dmg: kayle(r).dealt / b.dealt - 1, win: r.winRate };
-}).sort((a, c) => c.dmg - a.dmg);
+}).sort((a, c) => c.win - a.win);
 console.log(`no items: Kayle dmg ${b.dealt.toFixed(0)}, casts ${b.casts.toFixed(2)}, win ${(base.winRate * 100).toFixed(0)}%  (${RUNS} fights each, ${((Date.now() - t0) / 1000).toFixed(1)}s so far)`);
 for (const r of rows) console.log(`${r.item.padEnd(22)} dmg ${(r.dmg * 100).toFixed(0).padStart(4)}%   win ${(r.win * 100).toFixed(0)}%`);
 console.log(`total ${((Date.now() - t0) / 1000).toFixed(1)}s`);

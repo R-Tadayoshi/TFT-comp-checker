@@ -264,10 +264,11 @@ ok('is Set 19 and newer than the CommunityDragon fixture', () => {
   assert.equal(newestDataset([ds, s19]).meta.set, 19);
   assert.equal(newestDataset([s19, ds]).meta.set, 19);
 });
-ok('94 champions in the source; units without a published Health are left out and listed', () => {
+ok('94 champions in the source; units without a published Health get a listed guess', () => {
   assert.equal(snapSrc.champions.length, 94);
   assert.equal(s19.champions.length + s19.meta.excluded.length, 94);
-  assert.deepEqual([...s19.meta.excluded].sort(), ['Locke', 'Shyvana', 'Sona', 'Tibbers']);
+  assert.deepEqual([...s19.meta.guessedStats].sort(), ['Locke', 'Shyvana', 'Sona', 'Tibbers']);
+  assert.deepEqual(s19.meta.excluded, []);
 });
 ok('stats match what the source showed (Ahri, Garen)', () => {
   assert.deepEqual(sget('Ahri').stats, { hp: 850, armor: 40, mr: 40, ad: 30, as: 0.8, crit: 0.25, critMult: 1.4, mana: 30, startMana: 0, range: 4 });

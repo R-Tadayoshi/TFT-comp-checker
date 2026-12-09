@@ -42,7 +42,11 @@ export function buildFromSnapshot(src) {
 
   const champions = [];
   const excluded = [];
-  for (const r of src.champions || []) {
+  const guesses = src.statGuesses || {};
+  const guessed = [];
+  for (const r0 of src.champions || []) {
+    const r = r0.slice();
+    if (!(r[7] > 10) && guesses[r[1]] && guesses[r[1]].hp) { r[7] = guesses[r[1]].hp; guessed.push(r[1]); }
     const [id, name, cost, role, unlock, traits, icon, hp, armor, mr, ad, as, range, mana, startMana, abilityName, adShare, apShare] = r;
     // A unit with no published Health can't be compared, so it is left out (and listed in meta.excluded).
     if (!(hp > 10)) { excluded.push(name); continue; }
@@ -82,6 +86,7 @@ export function buildFromSnapshot(src) {
       source: `${src.source} snapshot, build ${src.build}, fetched ${src.fetchedAt}`,
       snapshot: true,
       excluded,
+      guessedStats: guessed,
       assumptions: src.assumptions || '',
       counts: { champions: champions.length, traits: traits.length, items: items.length },
     },

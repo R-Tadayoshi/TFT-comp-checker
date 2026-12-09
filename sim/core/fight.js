@@ -11,7 +11,7 @@ export const RULES = {
   moveSecondsPerHex: 0.45,
   manaPerAttack: 10,
   manaFromDamagePre: 0.01,  // mana gained when hit: 1% of damage before mitigation...
-  manaFromDamagePost: 0.03, // ...plus 3% after mitigation...
+  manaFromDamagePost: 0.015, // ...plus 1.5% after mitigation (calibrated on real lobbies; 3% fit worse)
   manaFromDamageCap: 42.5,  // ...capped per hit
   castSeconds: 0.5,         // default mana lock / cast time
   asCap: 5,
@@ -41,7 +41,7 @@ export class Fight {
       hp: 0, maxHp: 0, mana: b.startMana || 0, maxMana: b.mana || 0, alive: true,
       target: null, nextAttack: 0, moveUntil: 0, castUntil: 0, manaLockUntil: 0,
       ability: spec.ability || null, dealt: { physical: 0, magic: 0, true: 0 }, taken: 0, healed: 0,
-      casts: 0, attacks: 0, summon: !!spec.summon, role: spec.role || '', tier: spec.tier || null,
+      casts: 0, attacks: 0, summon: !!spec.summon, role: spec.role || '', tier: spec.tier || null, itemCount: spec.itemCount || 0, spotlight: !!spec.spotlight,
     };
     u.maxHp = b.hp;
     this.units.push(u);
@@ -134,12 +134,15 @@ export class Fight {
       for (const fn of src.hooks.ampVs || []) extra += fn(this, src, tgt) || 0; // e.g. Giant Slayer vs Tanks
       dmg *= 1 + this.stat(src, 'amp') + extra;
     }
+    dmg *= (1 - this.statusPct(src, 'weaken')) * (1 + this.statusPct(tgt, 'vulnerable'));
     const pre = dmg;
-    if (type === 'physical') dmg *= 100 / (100 + Math.max(0, this.stat(tgt, 'armor') * (1 - this.statusPct(tgt, 'sunder'))));
-    if (type === 'magic') dmg *= 100 / (100 + Math.max(0, this.stat(tgt, 'mr') * (1 - this.statusPct(tgt, 'shred'))));
+    if (type === 'physical') dmg *= 100 / (100 + Math.max(0, this.stat(tgt, 'armor') * (1 - this.statusPct(tgt, 'sunder')) * (1 - (opts.armorPen || 0))));
+    if (type === 'magic') dmg *= 100 / (100 + Math.max(0, this.stat(tgt, 'mr') * (1 - this.statusPct(tgt, 'shred')) * (1 - (opts.mrPen || 0))));
     if (type !== 'true') dmg *= 1 - this.stat(tgt, 'dur');
     if (opts.attack) dmg *= 1 - this.stat(tgt, 'attackReduction');
     if (opts.ability) dmg *= 1 - this.stat(tgt, 'abilityReduction');
+    const flat = this.stat(tgt, 'flatReduction');
+    if (flat > 0 && type !== 'true') dmg = Math.max(0, dmg - flat);
 
     let rest = dmg;
     for (const s of tgt.shields) {

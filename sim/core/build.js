@@ -26,7 +26,10 @@ export function unitSpec(data, rules, { name, star = 1, items = [], row, col, r,
     const it = data.items.find((x) => x.name === itName || x.id === itName) || data.components.find((x) => x.name === itName || x.id === itName);
     if (!it) throw new Error(`Unknown item: ${itName}`);
     const parts = it.components ? it.components.map((id) => comps.get(id)) : [it];
-    for (const p of parts) for (const [k, v] of Object.entries(p.stats || {})) {
+    // rules.itemStatScale: completed items' flat stats = scale x their components' (1 = plain sum). Calibration knob.
+    const k0 = it.components ? (rules.itemStatScale || 1) : 1;
+    for (const p of parts) for (const [k, v0] of Object.entries(p.stats || {})) {
+      const v = v0 * k0;
       if (k === 'hp' || k === 'armor' || k === 'mr' || k === 'ap' || k === 'ad' || k === 'as' || k === 'crit' || k === 'manaRegen' || k === 'critDmg') {
         mods.push({ stat: k === 'critDmg' ? 'critMult' : k, add: v, source: it.name });
       }
@@ -40,6 +43,6 @@ export function unitSpec(data, rules, { name, star = 1, items = [], row, col, r,
   const ability = scripted || (rules.fallback ? rules.fallback(champ, star) : null);
   return {
     name: champ.name, star, base, mods, install, ability, row, col, r, c,
-    tier: scripted ? (scripted.tier || 'A') : 'C', missingItems: missing, role: champ.role || '', cost: champ.cost,
+    tier: scripted ? (scripted.tier || 'A') : 'C', missingItems: missing, itemCount: items.length, role: champ.role || '', cost: champ.cost,
   };
 }

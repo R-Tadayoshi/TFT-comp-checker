@@ -12,7 +12,7 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Targeting | nearest enemy, random tie-break, keep target until it dies or becomes untargetable | Fight.act |
 | Projectiles | instant (no travel time) | Fight.attack |
 | Mana per attack | 10 | RULES.manaPerAttack |
-| Mana from damage taken | 1% of pre-mitigation + 3% of post-mitigation, max 42.5 per hit | RULES.manaFromDamage* |
+| Mana from damage taken | 1% of pre-mitigation + 1.5% of post-mitigation, max 42.5 per hit (1.5% fit 120 real lobbies better than 3% or 6%) | RULES.manaFromDamage* |
 | Cast | default 0.5 s cast and mana lock | RULES.castSeconds |
 | Abilities crit | only with Precision (or when a script says so) | Fight.damage |
 | Statuses | the same status from several sources does not stack; strongest/longest kept | Fight.status |
@@ -34,7 +34,7 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Yorick | A | the solo lasts 4 s; the zone stays where he cast it; no channel (he keeps acting) |
 | Bard | A | "attacks grant bonus Mana" = +5 per attack; the wave hits enemies roughly on the line through the target |
 | Mel, Swain, Galio, Olaf | A | written from the text; no extra guesses beyond the core rules |
-| every other unit | C | generic ability sized by cost and role: not the real ability |
+| every other unit | B | scripted from the ability text in `units-all.js`; simplifications noted per unit. Captivate, Heartsteel/EDM upgrades, Fame, Hype, gold and loot are not simulated |
 
 ## Set 19 traits (`sim/rules/set19/traits.js`)
 | Trait | Guess |
@@ -46,7 +46,15 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Rock | not simulated (Infernal Idol stats unknown) |
 | all other traits | not simulated yet |
 
+## Data guesses
+| What | Guess |
+|---|---|
+| Health of Locke, Shyvana, Tibbers, Sona | not published; 1000 / 1100 / 1000 / 900 (`statGuesses` in the snapshot) |
+| Completed items' flat stats | the sum of their two components (no source lists anything else; 2x and 3x fit real lobbies worse) |
+| Board positions in the lobby test | frontline middle-out on row 1, backline middle-out on row 4 (carries in corners fit worse) |
+
 ## Not modelled yet
 - Most Set 19 traits (see the table above), set mechanics, augments.
-- Locke (no published Health in the source), Infernal Idol (not in the champion list: probably a summon).
-- Real abilities of everyone except Kayle.
+- Infernal Idol (Rock summon) and other summons, Rakan clones (Boy Band).
+- Artifacts, support items, Tactician's items, a few emblems (about 3.5% of items in real lobbies).
+- Augments (not in the match data).

@@ -15,6 +15,9 @@ import set19 from '../rules/set19/index.js';
 const DIR = process.argv[2] || 'data/matches';
 const RUNS = Number(process.argv[3] || 10);
 const MAX = Number(process.argv[4] || 1e9);
+const SKIP = Number(process.env.SKIP || 0);
+const RULES = process.env.RULES ? JSON.parse(process.env.RULES) : undefined;
+if (process.env.ITEM_SCALE) set19.itemStatScale = Number(process.env.ITEM_SCALE);
 const data = buildFromSnapshot(JSON.parse(readFileSync(new URL('../../config/snapshots/set19.source.json', import.meta.url), 'utf8')));
 const champById = new Map(data.champions.map((c) => [c.id, c]));
 const itemById = new Map([...data.items, ...data.components].map((i) => [i.id, i]));
@@ -33,7 +36,7 @@ function resolveItem(id) {
 }
 
 // Default positioning: tanks and fighters (or range 1) in front, the rest in the back two rows, from the middle out.
-function boardSpecs(player) {
+function boardSpecs(player, level = 8) {
   const front = [], back = [];
   for (const u of player.units) {
     missing.unitsTotal++;
@@ -50,13 +53,20 @@ function boardSpecs(player) {
     const isFront = /Tank|Fighter/.test(c.role || '') || c.stats.range <= 1;
     (isFront ? front : back).push({ name: c.name, star: Math.min(3, u.star), items, extraTraits });
   }
-  const cols = [3, 2, 4, 1, 5, 0, 6];
   const placed = [];
-  front.forEach((u, i) => placed.push({ ...u, row: i < 7 ? 0 : 1, col: cols[i % 7] }));
-  back.forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: cols[(i + 3) % 7] }));
+  if (process.env.POS !== 'corners') { // default: middle-out on both rows (corners tested worse on real lobbies)
+    const cols = [3, 2, 4, 1, 5, 0, 6];
+    front.forEach((u, i) => placed.push({ ...u, row: i < 7 ? 0 : 1, col: cols[i % 7] }));
+    back.forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: cols[(i + 3) % 7] }));
+  } else {
+    // Frontline from the middle out; backline from the corners in, best-itemized carries in the corners.
+    const fcols = [3, 2, 4, 1, 5, 0, 6], bcols = [0, 6, 1, 5, 2, 4, 3];
+    front.sort((a, b) => b.items.length - a.items.length).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 0 : 1, col: fcols[i % 7] }));
+    back.sort((a, b) => b.items.length - a.items.length).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: bcols[i % 7] }));
+  }
   return () => {
     const specs = placed.map((p) => ({ ...unitSpec(data, set19, p), extraTraits: p.extraTraits }));
-    set19.applyTraits(data, specs);
+    set19.applyTraits(data, specs, { level });
     return specs;
   };
 }
@@ -71,22 +81,32 @@ function spearman(pred, real) {
   return 1 - (6 * d2) / (n * (n * n - 1));
 }
 
-const files = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'index.json').slice(0, MAX);
-let simSum = 0, baseSum = 0, n = 0, top1 = 0, top4 = 0;
+const files = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'index.json').slice(SKIP, SKIP + MAX);
+const resid = new Map();
+let simTop = 0, baseTop = 0, simSum = 0, baseSum = 0, n = 0, top1 = 0, top4 = 0, fights = 0, draws = 0, fightTime = 0;
 const t0 = Date.now();
 for (const f of files) {
   const m = JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8'));
   if (m.set !== 19) continue;
   const players = m.players.slice().sort((a, b) => a.placement - b.placement);
-  const boards = players.map(boardSpecs);
+  const boards = players.map((p) => boardSpecs(p, p.level));
   const score = players.map(() => 0);
   for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) {
-    const r = simulate(() => [boards[i](), boards[j]()], { runs: RUNS, seed: 1000 + i * 10 + j });
+    const r = simulate(() => [boards[i](), boards[j]()], { runs: RUNS, seed: 1000 + i * 10 + j, rules: RULES });
     score[i] += r.winRate; score[j] += 1 - r.winRate;
+    fights += r.runs; draws += r.draws; fightTime += r.avgTime * r.runs;
   }
   const real = players.map((p) => p.placement);
+  // Residuals: positive = the simulator rates this board better than its real placement.
+  const simRank = score.map((s) => 1 + score.filter((x) => x > s).length);
+  players.forEach((p, k) => {
+    const res = real[k] - simRank[k];
+    for (const u of p.units) { const c = champById.get(u.id); if (!c) continue; const key = c.name; const r = resid.get(key) || { sum: 0, n: 0, w: 0 }; r.sum += res; r.n++; r.w += u.items.length >= 2 ? 1 : 0; resid.set(key, r); }
+  });
   const rs = spearman(score, real), rb = spearman(players.map(goldValue), real);
   simSum += rs; baseSum += rb; n++;
+  // Harder test: order of the top 4 boards only (all of them reached the late game, so board cost says less).
+  simTop += spearman(score.slice(0, 4), [1, 2, 3, 4]); baseTop += spearman(players.slice(0, 4).map(goldValue), [1, 2, 3, 4]);
   const best = score.indexOf(Math.max(...score));
   if (real[best] === 1) top1++;
   if (real[best] <= 4) top4++;
@@ -94,8 +114,13 @@ for (const f of files) {
 }
 console.log(`\n${n} lobbies, ${RUNS} fights per pair, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 console.log(`rank correlation with real placements: simulator ${(simSum / n).toFixed(3)}, gold-value baseline ${(baseSum / n).toFixed(3)}`);
+console.log(`top-4 boards only: simulator ${(simTop / n).toFixed(3)}, gold-value baseline ${(baseTop / n).toFixed(3)}`);
+console.log(`fights: ${fights}, reaching the time limit ${(100 * draws / fights).toFixed(0)}%, average length ${(fightTime / fights).toFixed(1)} s`);
 console.log(`simulator's strongest board finished 1st in ${top1}/${n}, top 4 in ${top4}/${n}`);
 console.log(`coverage: ${(100 * missing.tierA / missing.unitsTotal).toFixed(0)}% of units have a real ability script; radiant items approximated ${missing.radiant}, emblems ${missing.emblems}`);
+const rr = [...resid].filter(([, r]) => r.n >= 12).map(([k, r]) => [k, r.sum / r.n, r.n]).sort((a, b) => b[1] - a[1]);
+console.log('most overrated units (avg places too high):', rr.slice(0, 12).map(([k, v, n]) => `${k} ${v.toFixed(2)} (${n})`).join(', '));
+console.log('most underrated units:', rr.slice(-12).reverse().map(([k, v, n]) => `${k} ${v.toFixed(2)} (${n})`).join(', '));
 const top = (m) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k.replace(/^DA_/, '')} ${v}`).join(', ');
 console.log(`units not in the dataset: ${top(missing.units)}`);
 console.log(`items not modelled (${[...missing.items.values()].reduce((a, b) => a + b, 0)}/${missing.itemsTotal}): ${top(missing.items)}`);

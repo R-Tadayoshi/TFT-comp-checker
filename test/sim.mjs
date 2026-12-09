@@ -138,4 +138,18 @@ ok('Swain gains max Health on his first cast only', () => {
   assert.ok(Math.abs(s.maxHp - hp0 - 220) < 1e-9);
 });
 
+ok('every Set 19 champion has an ability script, and each one runs at 1, 2 and 3 stars without errors', () => {
+  for (const c of data.champions) {
+    assert.ok(set19.units[c.name], 'no script: ' + c.name);
+    for (const star of [1, 2, 3]) {
+      const team = [spec(c.name, star, [], c.stats.range > 1 ? 3 : 0, 3), spec('Garen', 1, [], 0, 2)];
+      const foes = [spec('Garen', 2, [], 0, 3), spec('Jinx', 1, [], 3, 3), spec('Ahri', 1, [], 3, 1)];
+      const res = new Fight([team, foes], { seed: star }).run();
+      const me = res.units[0];
+      assert.ok(Number.isFinite(me.dealt) && me.dealt >= 0, c.name + ' dealt ' + me.dealt);
+      for (const u of res.units) assert.ok(Number.isFinite(u.hp), c.name + ': bad hp on ' + u.name);
+    }
+  }
+});
+
 console.log(`\n${n} simulator checks passed`);
