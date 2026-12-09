@@ -98,15 +98,16 @@ function decodeHash(hash) {
   return out;
 }
 
+// Units only. Items are left empty on purpose: the Item lab is what recommends them.
 const MY_COMPS = {
-  kayle: { cap: 9, units: [['Yorick', 2, ['Gargoyle Stoneplate', 'Gargoyle Stoneplate', "Protector's Vow"]], ['Locke', 2, []], ['Swain', 2, []], ['Galio', 2, []], ['Kayle', 3, ['Red Buff', 'Jeweled Gauntlet', "Striker's Flail"]], ['Mel', 2, ['Void Staff', 'Spear of Shojin']], ['Bard', 2, []], ['Olaf', 2, []]] },
-  zeri: { cap: 9, units: [['Galio', 2, []], ['Smeech', 2, []], ['Leona', 2, []], ['Vi', 2, []], ['Dr. Mundo', 2, []], ['Jax', 2, []], ['Nunu & Willump', 2, []], ['Bard', 2, []], ['Zeri', 2, ['Spear of Shojin', 'Infinity Edge', "Striker's Flail"]]] },
+  kayle: { cap: 9, units: ['Yorick', 'Locke', 'Swain', 'Galio', 'Kayle', 'Mel', 'Bard', 'Olaf'] },
+  zeri: { cap: 9, units: ['Galio', 'Smeech', 'Leona', 'Vi', 'Dr. Mundo', 'Jax', 'Nunu & Willump', 'Bard', 'Zeri'] },
 };
 function loadMyComp(key) {
   const def = MY_COMPS[key];
   if (!def) return;
   const byName = (list, n) => Object.values(list).find((x) => x.name === n);
-  const team = def.units.map(([n, star, items]) => { const c = byName(S.champ, n); return c ? { id: c.id, star, items: items.map((i) => (byName(S.item, i) || {}).id).filter(Boolean) } : null; }).filter(Boolean);
+  const team = def.units.map((n) => { const c = byName(S.champ, n); return c ? { id: c.id, star: n === 'Kayle' ? 3 : 2, items: [] } : null; }).filter(Boolean);
   S.team = cleanTeam(team);
   S.cap = Math.max(def.cap, S.team.length);
   S.ref = S.team.find((u) => u.id === (byName(S.champ, key === 'kayle' ? 'Kayle' : 'Zeri') || {}).id) || S.team[0] || S.ref;
