@@ -342,4 +342,22 @@ ok('best 3-item build on real data: an AP caster gets AP items, a tank gets defe
   assert.ok(garen.score > 1);
 });
 
+ok('Kayle is modelled as an attack-based unit (on-hit AP damage + AS active), not a pure mana caster', () => {
+  const k = sget('Kayle');
+  assert.ok(k.ability.model && k.ability.model.onHit.length === 3);
+  const naked = computeStats(k, 2, []);
+  const rank = s19.items.map((i) => [i.name, scoreOf(computeStats(k, 2, [i]), naked, 'ap')]).sort((a, b) => b[1] - a[1]).map((r) => r[0]);
+  assert.equal(rank[0], "Guinsoo's Rageblade"); // ladder data: played on ~65% of Kayles, the core item
+  assert.ok(rank.indexOf("Rabadon's Deathcap") < rank.indexOf('Deathblade'), 'AP beats AD on Kayle');
+  assert.ok(rank.indexOf("Guinsoo's Rageblade") < rank.indexOf("Warmog's Armor"));
+  // more attack speed means more attacks, more swords per active and faster casts
+  assert.ok(computeStats(k, 2, [s19.items.find((i) => i.name === "Guinsoo's Rageblade")]).totalDmg > naked.totalDmg * 1.5);
+});
+ok('stacking-per-attack items stack less on slow attackers', () => {
+  const ti = s19.items.find((i) => i.name === "Titan's Resolve");
+  const slow = { ...sget('Kayle'), stats: { ...sget('Kayle').stats, as: 0.4 } };
+  const fast = { ...sget('Kayle'), stats: { ...sget('Kayle').stats, as: 1.2 } };
+  assert.ok(computeStats(slow, 1, [ti]).ap < computeStats(fast, 1, [ti]).ap);
+});
+
 console.log(`\n${n} checks passed`);

@@ -34,6 +34,7 @@ export function buildFromSnapshot(src) {
         desc,
         // What the numbers include and leave out, for the UI. roleStats depends on the unit's role.
         model: fx[name] ? { counted: fx[name].counted || '', ignored: fx[name].ignored || '' } : null,
+        stack: fx[name] && fx[name].stack ? fx[name].stack : null,
         roleStats: fx[name] && fx[name].roles ? fx[name].roles : null,
       };
     })
@@ -56,6 +57,8 @@ export function buildFromSnapshot(src) {
         name: abilityName,
         desc: `Role: ${role}.` + (unlock ? ` Unlock: ${unlock}` : '') + ' (Full ability text is not in the Set 19 snapshot.)',
         adShare, apShare,
+        // Per-champion damage model for units whose damage comes from attacks (see engine.js).
+        ...((src.abilityModels || {})[name] ? { model: src.abilityModels[name] } : {}),
       },
     });
   }
