@@ -92,6 +92,12 @@ export function scoreOf(stats, naked, modeKey) {
 
 export function guessMode(champ) {
   const { stats: s, ability: a } = champ;
+  if (champ.role) { // snapshot data carries the game's own role label ("Attack Tank", "Magic Caster", …)
+    if (/Tank/.test(champ.role)) return 'tank';
+    if (/Fighter/.test(champ.role)) return 'balanced';
+    if (/^Hybrid/.test(champ.role) || (/Caster|Specialist/.test(champ.role) && a.adShare >= 0.35 && a.apShare >= 0.35)) return 'hybrid';
+    return /^Attack/.test(champ.role) ? 'ad' : 'ap';
+  }
   const attackerness = s.hp > 0 ? (s.ad * s.as) / s.hp : 0;
   if (s.range <= 2 && /shield|durability|damage reduction|resist/i.test(a.desc || '') && attackerness < 0.04) return 'tank';
   if (a.apShare >= 0.6) return 'ap';

@@ -28,6 +28,18 @@ Which trait variable means which stat, and who gets it (members, the whole team,
 
 The data file also contains retired items. If one shows up, add its name to `excludeItems` in `config/items.json`. Missing one? Add it to `includeItems`.
 
+## Set 19 and snapshots
+
+Since Set 19 (Prismatic Tour), TFT runs on its own Unreal client and CommunityDragon's TFT file has no Set 19 data, so the daily build kept producing Set 18. The site now also reads saved copies in `config/snapshots/`, and always shows the newest set between CommunityDragon and those copies. When CommunityDragon gets Set 19, it takes over by itself, with no change needed.
+
+`config/snapshots/set19.source.json` was read from METAsrc (patch 19.1 values) with names and icons matching Riot's Data Dragon. What it holds and what it doesn't:
+
+- **Champions:** Health, Attack Damage, Armor, Magic Resist, Attack Speed, Range, Mana, traits, role and unlock condition. Crit is assumed to be the default 25% / 140%. Ability text is not included, only its name and AD/AP split. Tibbers, Locke, Shyvana and Sona are left out because no Health value is published for them.
+- **Items:** Completed items list only their effect text, so their flat stats are the sum of their two components. Percentage effects ("+18% max Health", "15% additional AD") are not counted.
+- **Traits:** breakpoints and text only. Their stat bonuses are not counted, because `config/traits.json` has no rules for Set 19 yet.
+
+Values are for patch 19.1. After a balance patch, re-read the pages and update the file (`fetchedAt` and `build` at its top). To add another set, drop a `setNN.source.json` in that folder and list it in `config/snapshots/index.json`.
+
 ## Limits worth knowing
 
 Only flat item stats and the plain stat bonuses of traits are modelled. Conditional effects (stacking, procs, "when X happens" trait effects), augments and special trait rules such as Avatar or Apex Predator are not. Ability damage is relative (how much stronger a cast gets), not an absolute number. See "How the numbers work" at the bottom of the page.

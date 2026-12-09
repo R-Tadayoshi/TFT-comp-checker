@@ -1,0 +1,92 @@
+// Turns a hand-checked snapshot (config/snapshots/setNN.source.json) into the same dataset
+// shape that slim.js builds from CommunityDragon. No DOM, no imports, runs in Node and the browser.
+//
+// Why it exists: since Set 19, TFT runs on its own Unreal client and CommunityDragon's TFT file has
+// no Set 19 data. Until it does, the site falls back to a snapshot when that snapshot is a newer set.
+
+const TIER_STYLE = { bronze: 1, silver: 3, gold: 5, prismatic: 6, unique: 4 };
+const round = (v, p = 4) => Math.round(v * 10 ** p) / 10 ** p;
+
+function addStats(list) {
+  const out = {};
+  for (const s of list) for (const [k, v] of Object.entries(s || {})) out[k] = round((out[k] || 0) + v);
+  return out;
+}
+
+export function buildFromSnapshot(src) {
+  const ic = src.icons || {};
+  const comp = src.components || {};
+
+  const components = Object.values(comp)
+    .map((c) => ({ id: c.id, name: c.name, icon: ic.item ? `${ic.item}${c.id}.png` : null, stats: { ...c.stats } }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  // A completed item here is its two components' flat stats plus an effect text.
+  const items = (src.items || [])
+    .map(([id, name, a, b, desc]) => {
+      const ca = comp[a], cb = comp[b];
+      if (!ca || !cb) throw new Error(`Snapshot item ${name} uses an unknown component (${a}, ${b}).`);
+      return {
+        id, name, icon: ic.item ? `${ic.item}${id}.png` : null,
+        components: [ca.id, cb.id],
+        stats: addStats([ca.stats, cb.stats]),
+        desc,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const champions = [];
+  const excluded = [];
+  for (const r of src.champions || []) {
+    const [id, name, cost, role, unlock, traits, icon, hp, armor, mr, ad, as, range, mana, startMana, abilityName, adShare, apShare] = r;
+    // A unit with no published Health can't be compared, so it is left out (and listed in meta.excluded).
+    if (!(hp > 10)) { excluded.push(name); continue; }
+    champions.push({
+      id, name, cost, traits,
+      icon: ic.champion ? `${ic.champion}${icon}` : null,
+      role,
+      unlock: unlock || null,
+      stats: { hp, armor, mr, ad, as, crit: 0.25, critMult: 1.4, mana, startMana, range },
+      // The snapshot keeps the ability's name and its AD/AP split, not its full text.
+      ability: {
+        name: abilityName,
+        desc: `Role: ${role}.` + (unlock ? ` Unlock: ${unlock}` : '') + ' (Full ability text is not in the Set 19 snapshot.)',
+        adShare, apShare,
+      },
+    });
+  }
+  champions.sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+
+  const used = new Set(champions.flatMap((c) => c.traits));
+  const traits = (src.traits || [])
+    .filter(([, name]) => used.has(name))
+    .map(([id, name, icon, intro, tiers]) => ({
+      id, name,
+      icon: ic.trait ? `${ic.trait}${icon}` : null,
+      desc: [intro, ...tiers.map(([min, , text]) => ` • (${min}) ${text}`)].join(''),
+      tiers: tiers.map(([min, style]) => ({ min, style: TIER_STYLE[style] ?? 1, vars: {} })),
+    }));
+
+  return {
+    meta: {
+      set: src.set,
+      setName: src.setName || '',
+      generatedAt: new Date().toISOString(),
+      source: `${src.source} snapshot, build ${src.build}, fetched ${src.fetchedAt}`,
+      snapshot: true,
+      excluded,
+      counts: { champions: champions.length, traits: traits.length, items: items.length },
+    },
+    champions,
+    traits,
+    components,
+    items,
+  };
+}
+
+// Picks the dataset with the highest set number (ties: the first one wins, so list the preferred source first).
+export function newestDataset(list) {
+  let best = null;
+  for (const d of list) if (d && d.meta && (!best || (d.meta.set || 0) > (best.meta.set || 0))) best = d;
+  return best;
+}

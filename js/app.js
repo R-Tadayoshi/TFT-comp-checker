@@ -784,7 +784,12 @@ async function boot() {
     badge.hidden = false;
     document.title = `TFT Comp Lab · Set ${m.set}`;
     const when = m.generatedAt ? new Date(m.generatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-    $('#src-note').textContent = when ? `Data from ${when}` : '';
+    $('#src-note').textContent = m.snapshot ? `Snapshot of patch ${String(m.source).match(/build (\d+\.\d+)/)?.[1] || m.set + '.x'}` : (when ? `Data from ${when}` : '');
+    if (m.snapshot) {
+      $('#src-note').title = `${m.source}\nCommunityDragon has no Set ${m.set} data yet, so this is a saved copy. ` +
+        `Item stats are the flat stats of their two components; item effects, trait bonuses and ability text are not modelled.` +
+        (m.excluded && m.excluded.length ? `\nLeft out (no Health value published): ${m.excluded.join(', ')}.` : '');
+    }
     if (!data.items.length) flash('No completed items were found in the data, so the item lab is empty.');
 
     setupControls();

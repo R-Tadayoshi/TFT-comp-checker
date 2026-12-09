@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildDataset, itemStats, cleanText, assetUrl } from '../js/slim.js';
 import { computeStats, scoreOf, guessMode, bestBuilds } from '../js/engine.js';
 import { applyTraits, ruleVarNames } from '../js/traits.js';
+import { buildFromSnapshot, newestDataset } from '../js/snapshot.js';
 import { neighbors } from '../js/board.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -252,6 +253,62 @@ ok('a rule whose variable is missing from the data is flagged', () => {
 ok('every variable the rules need can be decoded from a description', () => {
   assert.ok(ruleVarNames(rules).includes('DefenderDefenseGain'));
   assert.ok(ruleVarNames(rules).includes('LunarMultiplier'));
+});
+
+console.log('set 19 snapshot (real data)');
+const snapSrc = JSON.parse(await readFile(resolve(here, '../config/snapshots/set19.source.json'), 'utf8'));
+const s19 = buildFromSnapshot(snapSrc);
+const sget = (name) => s19.champions.find((c) => c.name === name);
+ok('is Set 19 and newer than the CommunityDragon fixture', () => {
+  assert.equal(s19.meta.set, 19);
+  assert.equal(newestDataset([ds, s19]).meta.set, 19);
+  assert.equal(newestDataset([s19, ds]).meta.set, 19);
+});
+ok('94 champions in the source; units without a published Health are left out and listed', () => {
+  assert.equal(snapSrc.champions.length, 94);
+  assert.equal(s19.champions.length + s19.meta.excluded.length, 94);
+  assert.deepEqual([...s19.meta.excluded].sort(), ['Locke', 'Shyvana', 'Sona', 'Tibbers']);
+});
+ok('stats match what the source showed (Ahri, Garen)', () => {
+  assert.deepEqual(sget('Ahri').stats, { hp: 850, armor: 40, mr: 40, ad: 30, as: 0.8, crit: 0.25, critMult: 1.4, mana: 30, startMana: 0, range: 4 });
+  assert.equal(sget('Garen').stats.hp, 1300);
+});
+ok('every champion trait has a trait entry with tiers, and every id is unique', () => {
+  const names = new Set(s19.traits.map((t) => t.name));
+  for (const c of s19.champions) for (const t of c.traits) assert.ok(names.has(t), `${c.name}: ${t}`);
+  for (const t of s19.traits) assert.ok(t.tiers.length > 0, t.name);
+  assert.equal(new Set(s19.champions.map((c) => c.id)).size, s19.champions.length);
+});
+ok('K/DA has its real breakpoints (not another trait’s text)', () => {
+  const k = s19.traits.find((t) => t.name === 'K/DA');
+  assert.deepEqual(k.tiers.map((t) => t.min), [3, 5, 7, 10, 13, 15, 21]);
+});
+ok('36 standard items, each built from two of the 8 components, stats = sum of the parts', () => {
+  assert.equal(s19.items.length, 36);
+  assert.equal(s19.components.length, 8);
+  const ids = new Set(s19.components.map((c) => c.id));
+  for (const it of s19.items) assert.ok(it.components.length === 2 && it.components.every((x) => ids.has(x)), it.name);
+  const ie = s19.items.find((i) => i.name === 'Infinity Edge');
+  assert.deepEqual(ie.stats, { ad: 0.1, crit: 0.2 });
+  const wm = s19.items.find((i) => i.name === "Warmog's Armor");
+  assert.deepEqual(wm.stats, { hp: 300 });
+  const rab = s19.items.find((i) => i.name === "Rabadon's Deathcap");
+  assert.deepEqual(rab.stats, { ap: 20 });
+});
+ok('role label picks the default build type', () => {
+  assert.equal(guessMode(sget('Garen')), 'tank');
+  assert.equal(guessMode(sget('Ahri')), 'ap');
+  assert.equal(guessMode(sget('Jinx')), 'ad');
+  assert.equal(guessMode(sget('Yone')), 'balanced');
+});
+ok('best 3-item build on real data: an AP caster gets AP items, a tank gets defensive ones', () => {
+  // Flat stats only: a caster wants AP or mana regen (faster casts) on every item, never AD/armor-only ones.
+  const ahri = bestBuilds(sget('Ahri'), 2, 'ap', s19.items, 3, 3)[0];
+  assert.ok(ahri.items.every((i) => (i.stats.ap || 0) > 0 || (i.stats.manaRegen || 0) > 0), 'Ahri build: ' + ahri.items.map((i) => i.name).join(', '));
+  assert.ok(ahri.items.some((i) => (i.stats.ap || 0) > 0));
+  const garen = bestBuilds(sget('Garen'), 2, 'tank', s19.items, 3, 3)[0];
+  assert.ok(garen.items.every((i) => (i.stats.hp || 0) > 0 || (i.stats.armor || 0) > 0 || (i.stats.mr || 0) > 0), 'Garen build: ' + garen.items.map((i) => i.name).join(', '));
+  assert.ok(garen.score > 1);
 });
 
 console.log(`\n${n} checks passed`);

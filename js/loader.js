@@ -3,6 +3,17 @@
 
 import { buildDataset, RAW_URL } from './slim.js';
 import { ruleVarNames } from './traits.js';
+import { buildFromSnapshot, newestDataset } from './snapshot.js';
+
+// Snapshots of sets that CommunityDragon does not have yet (see js/snapshot.js).
+async function loadSnapshots() {
+  try {
+    const names = await fetchJson('config/snapshots/index.json');
+    const out = [];
+    for (const n of names) out.push(buildFromSnapshot(await fetchJson('config/snapshots/' + n)));
+    return out;
+  } catch { return []; }
+}
 
 const DB = 'tft-comp-lab';
 const STORE = 'kv';
@@ -74,10 +85,13 @@ export async function loadData(onProgress = () => {}) {
     onProgress(got, got);
     const raw = JSON.parse(await new Blob(chunks).text());
     const rules = await fetchJson('config/traits.json').catch(() => ({}));
-    const data = buildDataset(raw, { ...cfg, varNames: ruleVarNames(rules) });
+    const live = buildDataset(raw, { ...cfg, varNames: ruleVarNames(rules) });
+    const data = newestDataset([live, ...(await loadSnapshots())]);
     await idbSet('dataset', { savedAt: Date.now(), data });
-    return { data, from: 'live' };
+    return { data, from: data.meta.snapshot ? 'snapshot' : 'live' };
   } catch (err) {
+    const snap = newestDataset(await loadSnapshots());
+    if (snap) return { data: snap, from: 'snapshot' };
     if (cached) return { data: cached.data, from: 'stale-cache' };
     throw err;
   }
