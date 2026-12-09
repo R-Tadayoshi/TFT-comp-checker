@@ -6,11 +6,12 @@
 // Respects development-key limits (20 requests / 1 s, 100 / 2 min) by pacing at ~0.8 requests per second.
 
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { writeSync } from 'node:fs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, l) => (v.startsWith('--') ? [...a, [v.slice(2), l[i + 1]]] : a), []));
 const KEY = process.env.RIOT_API_KEY;
 // In GitHub Actions, "::error::" lines show up as annotations, readable without the full log.
-const fail = (msg) => { console.log(`::error::${msg}`); process.exit(1); };
+const fail = (msg) => { writeSync(1, `::error::${msg}\n`); process.exit(1); };
 process.on('unhandledRejection', (e) => fail(String(e && e.message || e)));
 if (!KEY) fail('RIOT_API_KEY is not set (add it under Settings > Secrets and variables > Actions).');
 const PLATFORM = args.platform || 'euw1';
