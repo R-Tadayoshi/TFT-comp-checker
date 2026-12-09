@@ -89,8 +89,8 @@ ok('every Set 19 item has a hook', () => {
 ok('items: Warmog’s raises max Health, Rabadon’s multiplies AP, Guinsoo’s stacks Attack Speed', () => {
   const f = new Fight([[spec('Kayle', 2, ["Warmog's Armor", "Rabadon's Deathcap", "Guinsoo's Rageblade"], 3, 0)], [{ ...dummy(), row: 0, col: 0 }]], { rules: { timeLimit: 10 } });
   const k = f.units[0];
-  assert.ok(Math.abs(k.maxHp - (850 * 1.8 + 300) * 1.18) < 1e-6);
-  assert.ok(Math.abs(f.stat(k, 'ap') - 130 * 1.15) < 1e-9);
+  assert.ok(Math.abs(k.maxHp - (850 * 1.8 + 550) * 1.18) < 1e-6);
+  assert.ok(Math.abs(f.stat(k, 'ap') - (100 + 60 + 10) * 1.15) < 1e-9);
   const as0 = f.stat(k, 'as');
   f.run();
   assert.ok(f.stat(k, 'as') > as0 + 0.5);

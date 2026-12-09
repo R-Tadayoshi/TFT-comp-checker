@@ -49,8 +49,8 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 ## Data guesses
 | What | Guess |
 |---|---|
-| Health of Locke, Shyvana, Tibbers, Sona | not published; 1000 / 1100 / 1000 / 900 (`statGuesses` in the snapshot) |
-| Completed items' flat stats | the sum of their two components (no source lists anything else; 2x and 3x fit real lobbies worse) |
+| Champion stats | Mobalytics (live 19.1 values; 10 units differ slightly from METAsrc preview values) |
+| Completed items' flat stats | official values from Mobalytics (e.g. Rabadon's 60 AP, Deathblade 60% AD, Warmog's 550 Health) |
 | Board positions in the lobby test | frontline middle-out on row 1, backline middle-out on row 4 (carries in corners fit worse) |
 
 ## Not modelled yet

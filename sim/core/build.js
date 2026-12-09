@@ -6,6 +6,12 @@
 //   fallback(champ, star) => ability,              // tier C: used when a unit has no script
 // }
 
+const FLAT_KEYS = new Set(['hp', 'armor', 'mr', 'ap', 'ad', 'as', 'crit', 'manaRegen', 'critDmg', 'omni', 'amp', 'dur']);
+function addParts(parts) { const o = {}; for (const p of parts) for (const [k, v] of Object.entries(p.stats || {})) o[k] = (o[k] || 0) + v; return o; }
+export function pushFlat(mods, flat, source) {
+  for (const [k, v] of Object.entries(flat || {})) if (FLAT_KEYS.has(k)) mods.push({ stat: k === 'critDmg' ? 'critMult' : k, add: v, source });
+}
+
 export const STAR_HP = 1.8;
 export const STAR_AD = 1.5;
 
@@ -25,15 +31,9 @@ export function unitSpec(data, rules, { name, star = 1, items = [], row, col, r,
   for (const itName of items) {
     const it = data.items.find((x) => x.name === itName || x.id === itName) || data.components.find((x) => x.name === itName || x.id === itName);
     if (!it) throw new Error(`Unknown item: ${itName}`);
-    const parts = it.components ? it.components.map((id) => comps.get(id)) : [it];
-    // rules.itemStatScale: completed items' flat stats = scale x their components' (1 = plain sum). Calibration knob.
-    const k0 = it.components ? (rules.itemStatScale || 1) : 1;
-    for (const p of parts) for (const [k, v0] of Object.entries(p.stats || {})) {
-      const v = v0 * k0;
-      if (k === 'hp' || k === 'armor' || k === 'mr' || k === 'ap' || k === 'ad' || k === 'as' || k === 'crit' || k === 'manaRegen' || k === 'critDmg') {
-        mods.push({ stat: k === 'critDmg' ? 'critMult' : k, add: v, source: it.name });
-      }
-    }
+    // Official flat stats when the data has them (it.flat), otherwise the components' stats added together.
+    const flat = it.flat || (it.components ? addParts(it.components.map((id) => comps.get(id))) : it.stats);
+    pushFlat(mods, flat, it.name);
     if (it.components) {
       const hook = rules.items && rules.items[it.name];
       if (hook) install.push(hook); else missing.push(it.name);

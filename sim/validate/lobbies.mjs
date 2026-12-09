@@ -7,7 +7,7 @@
 // (the board's gold value), plus what the boards contained that the simulator cannot model yet.
 
 import { readFileSync, readdirSync } from 'node:fs';
-import { unitSpec } from '../core/build.js';
+import { unitSpec, pushFlat } from '../core/build.js';
 import { simulate } from '../core/harness.js';
 import { buildFromSnapshot } from '../../js/snapshot.js';
 import set19 from '../rules/set19/index.js';
@@ -26,12 +26,16 @@ const traitById = new Map(data.traits.map((t) => [t.id, t.name]));
 const missing = { units: new Map(), items: new Map(), radiant: 0, emblems: 0, unitsTotal: 0, itemsTotal: 0, tierA: 0 };
 const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
 
+const extraStats = data.meta.extraItemStats || {};
+// Radiant: the normal item's effect with the radiant's own (bigger) flat stats. Emblem: its trait plus its stats.
+// Artifact and other items with known stats: stats only (their effects are not simulated).
 function resolveItem(id) {
   if (itemById.has(id)) return { name: itemById.get(id).name };
   const base = id.replace(/_?Radiant$/, '');
-  if (base !== id && itemById.has(base)) { missing.radiant++; return { name: itemById.get(base).name, approx: 'radiant' }; }
+  if (base !== id && itemById.has(base)) { missing.radiant++; return { name: itemById.get(base).name, replaceFlat: extraStats[id] }; }
   const em = /^DA_(.+19)_Emblem$/.exec(id);
-  if (em && traitById.has('DA_' + em[1])) { missing.emblems++; return { trait: traitById.get('DA_' + em[1]) }; }
+  if (em && traitById.has('DA_' + em[1])) { missing.emblems++; return { trait: traitById.get('DA_' + em[1]), flat: extraStats[id] }; }
+  if (extraStats[id] && Object.keys(extraStats[id]).length) { missing.statsOnly = (missing.statsOnly || 0) + 1; return { flat: extraStats[id] }; }
   return null;
 }
 
@@ -42,16 +46,19 @@ function boardSpecs(player, level = 8) {
     missing.unitsTotal++;
     const c = champById.get(u.id);
     if (!c) { bump(missing.units, u.id); continue; }
-    const items = [], extraTraits = [];
+    const items = [], extraTraits = [], extraFlat = [];
     for (const id of u.items) {
       missing.itemsTotal++;
       const r = resolveItem(id);
       if (!r) { bump(missing.items, id); continue; }
-      if (r.trait) extraTraits.push(r.trait); else items.push(r.name);
+      if (r.trait) extraTraits.push(r.trait);
+      if (r.name) items.push(r.name);
+      if (r.flat) extraFlat.push(r.flat);
+      if (r.replaceFlat) extraFlat.push({ __radiant: r.name, ...r.replaceFlat });
     }
     if (set19.units[c.name]) missing.tierA++;
     const isFront = /Tank|Fighter/.test(c.role || '') || c.stats.range <= 1;
-    (isFront ? front : back).push({ name: c.name, star: Math.min(3, u.star), items, extraTraits });
+    (isFront ? front : back).push({ name: c.name, star: Math.min(3, u.star), items, extraTraits, extraFlat });
   }
   const placed = [];
   if (process.env.POS !== 'corners') { // default: middle-out on both rows (corners tested worse on real lobbies)
@@ -65,7 +72,16 @@ function boardSpecs(player, level = 8) {
     back.sort((a, b) => b.items.length - a.items.length).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: bcols[i % 7] }));
   }
   return () => {
-    const specs = placed.map((p) => ({ ...unitSpec(data, set19, p), extraTraits: p.extraTraits }));
+    const specs = placed.map((p) => {
+      const s = { ...unitSpec(data, set19, p), extraTraits: p.extraTraits };
+      for (const fl of p.extraFlat) {
+        if (fl.__radiant) { // swap the normal item's flat stats for the radiant's
+          s.mods = s.mods.filter((m) => m.source !== fl.__radiant || m.__swapped);
+          const { __radiant, ...rest } = fl; pushFlat(s.mods, rest, fl.__radiant + ' (Radiant)');
+        } else pushFlat(s.mods, fl, 'extra');
+      }
+      return s;
+    });
     set19.applyTraits(data, specs, { level });
     return specs;
   };
@@ -117,7 +133,7 @@ console.log(`rank correlation with real placements: simulator ${(simSum / n).toF
 console.log(`top-4 boards only: simulator ${(simTop / n).toFixed(3)}, gold-value baseline ${(baseTop / n).toFixed(3)}`);
 console.log(`fights: ${fights}, reaching the time limit ${(100 * draws / fights).toFixed(0)}%, average length ${(fightTime / fights).toFixed(1)} s`);
 console.log(`simulator's strongest board finished 1st in ${top1}/${n}, top 4 in ${top4}/${n}`);
-console.log(`coverage: ${(100 * missing.tierA / missing.unitsTotal).toFixed(0)}% of units have a real ability script; radiant items approximated ${missing.radiant}, emblems ${missing.emblems}`);
+console.log(`coverage: ${(100 * missing.tierA / missing.unitsTotal).toFixed(0)}% of units have a real ability script; radiant items ${missing.radiant}, emblems ${missing.emblems}, stats-only items ${missing.statsOnly || 0}`);
 const rr = [...resid].filter(([, r]) => r.n >= 12).map(([k, r]) => [k, r.sum / r.n, r.n]).sort((a, b) => b[1] - a[1]);
 console.log('most overrated units (avg places too high):', rr.slice(0, 12).map(([k, v, n]) => `${k} ${v.toFixed(2)} (${n})`).join(', '));
 console.log('most underrated units:', rr.slice(-12).reverse().map(([k, v, n]) => `${k} ${v.toFixed(2)} (${n})`).join(', '));

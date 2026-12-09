@@ -17,8 +17,10 @@ export function buildFromSnapshot(src) {
   const ic = src.icons || {};
   const comp = src.components || {};
 
+  // Official flat stats per item id (src.itemStats); falls back to the component sum when an item is missing there.
+  const official = src.itemStats || {};
   const components = Object.values(comp)
-    .map((c) => ({ id: c.id, name: c.name, icon: ic.item ? `${ic.item}${c.id}.png` : null, stats: { ...c.stats } }))
+    .map((c) => ({ id: c.id, name: c.name, icon: ic.item ? `${ic.item}${c.id}.png` : null, stats: { ...(official[c.id] || c.stats) }, flat: { ...(official[c.id] || c.stats) } }))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   // A completed item here is its two components' flat stats plus an effect text.
@@ -30,7 +32,9 @@ export function buildFromSnapshot(src) {
       return {
         id, name, icon: ic.item ? `${ic.item}${id}.png` : null,
         components: [ca.id, cb.id],
-        stats: addStats([ca.stats, cb.stats, (fx[name] || {}).stats]),
+        // flat: the item's own stats. stats: flat + the averaged effect model the Item lab uses.
+        flat: { ...(official[id] || addStats([ca.stats, cb.stats])) },
+        stats: addStats([official[id] || addStats([ca.stats, cb.stats]), (fx[name] || {}).stats]),
         desc,
         // What the numbers include and leave out, for the UI. roleStats depends on the unit's role.
         model: fx[name] ? { counted: fx[name].counted || '', ignored: fx[name].ignored || '' } : null,
@@ -84,6 +88,7 @@ export function buildFromSnapshot(src) {
       setName: src.setName || '',
       generatedAt: new Date().toISOString(),
       source: `${src.source} snapshot, build ${src.build}, fetched ${src.fetchedAt}`,
+      extraItemStats: Object.fromEntries(Object.entries(official).filter(([k]) => !k.startsWith('_'))),
       snapshot: true,
       excluded,
       guessedStats: guessed,

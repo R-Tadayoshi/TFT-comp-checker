@@ -264,10 +264,9 @@ ok('is Set 19 and newer than the CommunityDragon fixture', () => {
   assert.equal(newestDataset([ds, s19]).meta.set, 19);
   assert.equal(newestDataset([s19, ds]).meta.set, 19);
 });
-ok('94 champions in the source; units without a published Health get a listed guess', () => {
+ok('94 champions in the source, all with stats', () => {
   assert.equal(snapSrc.champions.length, 94);
   assert.equal(s19.champions.length + s19.meta.excluded.length, 94);
-  assert.deepEqual([...s19.meta.guessedStats].sort(), ['Locke', 'Shyvana', 'Sona', 'Tibbers']);
   assert.deepEqual(s19.meta.excluded, []);
 });
 ok('stats match what the source showed (Ahri, Garen)', () => {
@@ -284,17 +283,17 @@ ok('K/DA has its real breakpoints (not another trait’s text)', () => {
   const k = s19.traits.find((t) => t.name === 'K/DA');
   assert.deepEqual(k.tiers.map((t) => t.min), [3, 5, 7, 10, 13, 15, 21]);
 });
-ok('36 standard items, each built from two of the 8 components, stats = sum of the parts', () => {
+ok('36 standard items, each built from two of the 8 components, with their official flat stats', () => {
   assert.equal(s19.items.length, 36);
   assert.equal(s19.components.length, 8);
   const ids = new Set(s19.components.map((c) => c.id));
   for (const it of s19.items) assert.ok(it.components.length === 2 && it.components.every((x) => ids.has(x)), it.name);
   const ie = s19.items.find((i) => i.name === 'Infinity Edge');
-  assert.deepEqual(ie.stats, { ad: 0.1, crit: 0.2, precision: 1 });
+  assert.deepEqual(ie.stats, { ad: 0.35, crit: 0.35, precision: 1 });
   const wm = s19.items.find((i) => i.name === "Warmog's Armor");
-  assert.deepEqual(wm.stats, { hp: 300, hpPct: 0.18 });
+  assert.deepEqual(wm.stats, { hp: 550, hpPct: 0.18 });
   const rab = s19.items.find((i) => i.name === "Rabadon's Deathcap");
-  assert.deepEqual(rab.stats, { ap: 20, apMult: 0.15 });
+  assert.deepEqual(rab.stats, { ap: 60, apMult: 0.15 });
 });
 ok('every item documents what is counted / not counted', () => {
   for (const it of s19.items) assert.ok(it.model && (it.model.counted || it.model.ignored), it.name);
@@ -303,14 +302,14 @@ ok('item effects change the numbers the way the item text says', () => {
   const it = (n) => s19.items.find((i) => i.name === n);
   const ahri = sget('Ahri'), jinx = sget('Jinx');
   const base = computeStats(ahri, 1, []);
-  // Rabadon's: +20 AP then +15% of (100 + 20)
-  assert.ok(Math.abs(computeStats(ahri, 1, [it("Rabadon's Deathcap")]).ap - 138) < 1e-9);
+  // Rabadon's: +60 AP then +15% of (100 + 60)
+  assert.ok(Math.abs(computeStats(ahri, 1, [it("Rabadon's Deathcap")]).ap - 184) < 1e-9);
   // Warmog's: +18% max HP on top of its +300
   const w = computeStats(ahri, 1, [it("Warmog's Armor")]);
-  assert.ok(Math.abs(w.hp - (base.hp * 1.18 + 300)) < 1e-6);
-  // Deathblade: AD +10%+10% from two BF parts, then x1.15
+  assert.ok(Math.abs(w.hp - (base.hp * 1.18 + 550)) < 1e-6);
+  // Deathblade: +60% AD, then x1.15
   const jb = computeStats(jinx, 1, []);
-  assert.ok(Math.abs(computeStats(jinx, 1, [it('Deathblade')]).ad - jb.ad * 1.2 * 1.15) < 1e-9);
+  assert.ok(Math.abs(computeStats(jinx, 1, [it('Deathblade')]).ad - jb.ad * 1.6 * 1.15) < 1e-9);
   // Guinsoo's averaged stacking AS
   assert.ok(Math.abs(computeStats(jinx, 1, [it("Guinsoo's Rageblade")]).as - jinx.stats.as * (1 + 0.1 + 0.7)) < 1e-9);
   // Spear of Shojin makes a caster cast sooner
