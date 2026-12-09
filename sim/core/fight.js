@@ -53,6 +53,13 @@ export class Fight {
     return u;
   }
 
+  // Adds a unit during the fight (summons). The new unit acts from the next step.
+  summon(spec, team) {
+    const u = this.add({ ...spec, summon: true }, team);
+    this.emit(u, 'combatStart');
+    return u;
+  }
+
   // ---------- stats ----------
   // A mod is { stat, add?, mult?, until? }. add on ad/as is a fraction of base, otherwise flat; mult multiplies the total.
   mod(u, m) { u.mods.push({ add: 0, mult: 0, until: Infinity, ...m }); }
@@ -65,7 +72,7 @@ export class Fight {
     if (FRACTION_OF_BASE.has(k)) v = b * (1 + add) * mult;
     else if (k === 'ap') v = (100 + add) * mult;
     else v = (b + add) * mult;
-    if (k === 'as') v = Math.min(this.rules.asCap, v);
+    if (k === 'as') v = Math.min(this.rules.asCap, v * (1 - this.statusPct(u, 'slow')));
     if (k === 'crit') v = Math.min(1, v);
     if (k === 'dur') v = Math.min(this.rules.durabilityCap, v);
     return v;
@@ -132,6 +139,7 @@ export class Fight {
     if (type === 'magic') dmg *= 100 / (100 + Math.max(0, this.stat(tgt, 'mr') * (1 - this.statusPct(tgt, 'shred'))));
     if (type !== 'true') dmg *= 1 - this.stat(tgt, 'dur');
     if (opts.attack) dmg *= 1 - this.stat(tgt, 'attackReduction');
+    if (opts.ability) dmg *= 1 - this.stat(tgt, 'abilityReduction');
 
     let rest = dmg;
     for (const s of tgt.shields) {

@@ -13,6 +13,7 @@ const KEY = process.env.RIOT_API_KEY;
 // In GitHub Actions, "::error::" lines show up as annotations, readable without the full log.
 const fail = (msg) => { writeSync(1, `::error::${msg}\n`); process.exit(1); };
 process.on('unhandledRejection', (e) => fail(String(e && e.message || e)));
+process.on('uncaughtException', (e) => fail(String(e && e.message || e)));
 if (!KEY) fail('RIOT_API_KEY is not set (add it under Settings > Secrets and variables > Actions).');
 const PLATFORM = args.platform || 'euw1';
 const REGION = args.region || 'europe';

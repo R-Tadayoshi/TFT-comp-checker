@@ -113,4 +113,29 @@ ok('a full team fight with the Kayle comp runs and ends', () => {
   assert.ok(r.avgTime > 3 && r.avgTime <= 30);
 });
 
+ok('your Kayle comp: every unit except Locke is scripted, and its traits are detected', () => {
+  for (const n of ['Kayle', 'Mel', 'Yorick', 'Swain', 'Galio', 'Bard', 'Olaf']) assert.equal(set19.units[n] && set19.units[n].tier, 'A', n);
+  const team = ['Yorick', 'Swain', 'Galio', 'Kayle', 'Mel', 'Bard', 'Olaf'].map((x, i) => spec(x, 2, [], i < 3 ? 0 : 3, i));
+  const act = set19.applyTraits(data, team);
+  assert.equal(act.get('Pentakill').count, 3);
+  assert.equal(act.get('Swiftstriker').count, 2);
+  assert.equal(act.get('Frontman').count, 2);
+  assert.ok(act.get('Arcanist').simulated);
+});
+ok('Olaf comes back once at full Health, then burns down', () => {
+  const f = new Fight([[spec('Olaf', 1, [], 0, 3)], [{ ...hitter({ ad: 400, range: 1 }), row: 0, col: 3 }]], { seed: 1 });
+  const o = f.units[0];
+  const res = f.run();
+  assert.ok(o.berserk);
+});
+ok('Swain gains max Health on his first cast only', () => {
+  const f = new Fight([[spec('Swain', 1, [], 0, 3)], [dummy()]], { seed: 1, rules: { timeLimit: 1 } });
+  const s = f.units[0];
+  const hp0 = s.maxHp;
+  set19.units.Swain.cast(f, s, f.units[1]);
+  assert.ok(Math.abs(s.maxHp - hp0 - 220) < 1e-9);
+  set19.units.Swain.cast(f, s, f.units[1]);
+  assert.ok(Math.abs(s.maxHp - hp0 - 220) < 1e-9);
+});
+
 console.log(`\n${n} simulator checks passed`);

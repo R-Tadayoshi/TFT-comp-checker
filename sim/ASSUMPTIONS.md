@@ -31,9 +31,22 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Unit | Tier | Guess |
 |---|---|---|
 | Kayle | A | no mana during her 4 s active; she keeps attacking while it runs; on-hit damage counts as ability damage (can crit with Precision) |
+| Yorick | A | the solo lasts 4 s; the zone stays where he cast it; no channel (he keeps acting) |
+| Bard | A | "attacks grant bonus Mana" = +5 per attack; the wave hits enemies roughly on the line through the target |
+| Mel, Swain, Galio, Olaf | A | written from the text; no extra guesses beyond the core rules |
 | every other unit | C | generic ability sized by cost and role: not the real ability |
 
+## Set 19 traits (`sim/rules/set19/traits.js`)
+| Trait | Guess |
+|---|---|
+| Swiftstriker | hidden numbers (◆): team gets 1 stack; Swiftstrikers gain 1 more every 3 s, up to 4 more |
+| Pentakill | "execute" = enemies below 10% Health die when hit; 1 execution at 3, 3 at 5+; ghouls and Iron Maiden not simulated |
+| Jazz | every active non-unique trait counts |
+| R&B | only the 6% ability damage reduction; the Mel/Rell soul link is not simulated |
+| Rock | not simulated (Infernal Idol stats unknown) |
+| all other traits | not simulated yet |
+
 ## Not modelled yet
-- Trait bonuses (all of Set 19), set mechanics, augments.
+- Most Set 19 traits (see the table above), set mechanics, augments.
 - Locke (no published Health in the source), Infernal Idol (not in the champion list: probably a summon).
 - Real abilities of everyone except Kayle.
