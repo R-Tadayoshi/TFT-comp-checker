@@ -847,7 +847,7 @@ function renderLab() {
     statTable(base, naked, cols, modeKey, hasT, enoughData(realCtx(c)) ? realCtx(c) : null),
     ability);
 
-  box.replaceChildren(head, buildFinder(c), h('div', { class: 'lab-grid' }, left, rankPanel(c, ref.star, naked, modeKey, extra)), buildsPanel(c, ref.star, modeKey, extra, hasT));
+  box.replaceChildren(...[head, buildFinder(c), h('div', { class: 'lab-grid' }, left, rankPanel(c, ref.star, naked, modeKey, extra)), buildsPanel(c, ref.star, modeKey, extra, hasT)].filter(Boolean));
 }
 
 /* ───────────── render orchestration ───────────── */

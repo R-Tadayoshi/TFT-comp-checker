@@ -1,23 +1,24 @@
 :root {
-  --bark: #111816;
-  --moss: #19231f;
-  --moss-2: #212f2a;
-  --moss-3: #2a3b35;
-  --lichen: #3b4f46;
-  --stone: #e8eee6;
-  --dim: #9bafa4;
-  --wisp: #b9a7ff;
-  --ember: #f0b458;
-  --gain: #79deb0;
-  --loss: #ff8f7e;
-  --c1: #8d9aa3;
+  /* neutral graphite surfaces, one indigo accent. Variable names kept so the rest of the file keeps working. */
+  --bark: #0e0f12;
+  --moss: #16181d;
+  --moss-2: #1d2027;
+  --moss-3: #272b34;
+  --lichen: #343a46;
+  --stone: #eceef2;
+  --dim: #9097a5;
+  --wisp: #8b9bff;
+  --ember: #f2b45a;
+  --gain: #5fd39a;
+  --loss: #ff7b7b;
+  --c1: #8c95a3;
   --c2: #5fba7d;
   --c3: #4f9fe6;
   --c4: #b46fe6;
   --c5: #f0b458;
-  --r: 12px;
-  --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
-  --body: 'Schibsted Grotesk', 'Segoe UI', system-ui, sans-serif;
+  --r: 10px;
+  --display: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --body: 'Inter', 'Segoe UI', system-ui, sans-serif;
   color-scheme: dark;
 }
 
@@ -29,10 +30,7 @@ body {
   margin: 0;
   color: var(--stone);
   font: 15px/1.45 var(--body);
-  background:
-    radial-gradient(1100px 520px at 85% -10%, rgba(185, 167, 255, 0.10), transparent 60%),
-    radial-gradient(900px 500px at -5% 10%, rgba(121, 222, 176, 0.07), transparent 55%),
-    var(--bark);
+  background: var(--bark);
   min-height: 100vh;
 }
 
@@ -151,19 +149,19 @@ input[type='search']::placeholder { color: var(--dim); }
 .hcell.has { z-index: 2; cursor: grab; }
 .hcell.sel { z-index: 4; }
 .hring, .hin { position: absolute; clip-path: var(--hex); display: block; }
-.hring { inset: 1px; background: #2b3a34; transition: background 0.15s; }
+.hring { inset: 1px; background: #2c313b; transition: background 0.15s; }
 .hin { inset: 3px; background: var(--bark); border: 0; padding: 0; overflow: hidden; }
 .hcell.empty { cursor: default; }
-.hcell.empty .hring { background: #26332e; }
+.hcell.empty .hring { background: #242831; }
 .hcell.empty:hover .hring { background: var(--lichen); }
-.hcell.empty .hin { background: #151e1b; }
+.hcell.empty .hin { background: #13151a; }
 .hcell.over .hring { background: var(--wisp); }
 .hcell.lift { opacity: 0.45; }
 .hcell.c1 .hring { background: var(--c1); } .hcell.c2 .hring { background: var(--c2); }
 .hcell.c3 .hring { background: var(--c3); } .hcell.c4 .hring { background: var(--c4); }
 .hcell.c5 .hring { background: var(--c5); }
 .hcell.has.over .hring { background: var(--wisp); }
-.hcell.sel { filter: drop-shadow(0 0 5px rgba(185, 167, 255, 0.95)) drop-shadow(0 0 2px #fff); }
+.hcell.sel { filter: drop-shadow(0 0 5px rgba(139, 155, 255, 0.95)) drop-shadow(0 0 2px #fff); }
 .hin[role='button'] { cursor: pointer; }
 .hin:focus-visible { outline: none; }
 .hcell:has(.hin:focus-visible) .hring { background: #fff; }
@@ -226,7 +224,7 @@ input[type='search']::placeholder { color: var(--dim); }
 .slot { position: relative; }
 .slot-btn { width: 54px; height: 54px; border-radius: 11px; border: 1px dashed var(--lichen); background: var(--moss-2); display: grid; place-items: center; padding: 0; }
 .slot-btn .pic { border-radius: 8px; border-width: 1px; }
-.slot.active .slot-btn { border: 2px solid var(--wisp); box-shadow: 0 0 0 3px rgba(185, 167, 255, 0.22); }
+.slot.active .slot-btn { border: 2px solid var(--wisp); box-shadow: 0 0 0 3px rgba(139, 155, 255, 0.22); }
 .slot .plus { color: var(--dim); font-size: 22px; }
 .slot-x { position: absolute; top: -7px; right: -7px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--lichen); background: var(--moss); color: var(--dim); font-size: 14px; line-height: 1; padding: 0; }
 .slot-x:hover { color: var(--loss); }
