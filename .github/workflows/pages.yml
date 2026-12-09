@@ -37,7 +37,8 @@ jobs:
       - name: Add real-game item statistics (from the match-data branch, if present)
         run: |
           if git fetch --depth 1 origin +match-data:refs/remotes/origin/match-data; then
-            git show origin/match-data:item-stats.json > data/item-stats.json || rm -f data/item-stats.json
+            mkdir -p /tmp/matches && git archive origin/match-data | tar -x -C /tmp/matches
+            node scripts/build-item-stats.mjs /tmp/matches data/item-stats.json
           fi
           ls -la data
         continue-on-error: true   # if this fails, the site falls back to loading data in the browser

@@ -35,7 +35,7 @@ function mainTrait(p) {
 
 const acc = new Map(); // champion -> stats
 const get = (k) => { if (!acc.has(k)) acc.set(k, { n: 0, sum: 0, items: new Map(), builds: new Map(), byTrait: new Map() }); return acc.get(k); };
-const add = (m, k, place) => { const r = m.get(k) || [0, 0]; r[0]++; r[1] += place; m.set(k, r); };
+const add = (m, k, place) => { const r = m.get(k) || [0, 0, 0]; r[0]++; r[1] += place; if (place <= 4) r[2]++; m.set(k, r); };
 
 let lobbies = 0;
 const versions = {};
@@ -54,9 +54,10 @@ for (const f of readdirSync(DIR)) {
       const name = champ.get(u.id);
       if (!name) continue;
       const its = u.items.map(itemName).filter(Boolean);
-      if (its.length !== 3) continue;
+      // Thief's Gloves fills all three slots with random items, so those copies say nothing about choices.
+      if (its.length !== 3 || its.includes("Thief's Gloves")) continue;
       const s = get(name);
-      s.n++; s.sum += p.placement;
+      s.n++; s.sum += p.placement; if (p.placement <= 4) s.top4 = (s.top4 || 0) + 1;
       for (const it of new Set(its)) add(s.items, it, p.placement);
       add(s.builds, its.slice().sort().join(' + '), p.placement);
       if (main) {
@@ -70,15 +71,15 @@ for (const f of readdirSync(DIR)) {
 }
 
 const r2 = (x) => Math.round(x * 100) / 100;
-const itemsOut = (m) => Object.fromEntries([...m].map(([k, [n, sum]]) => [k, [n, r2(sum / n)]]));
+const itemsOut = (m) => Object.fromEntries([...m].map(([k, [n, sum, t4]]) => [k, [n, r2(sum / n), t4]]));
 const out = {
-  meta: { generated: new Date().toISOString(), lobbies, versions, note: 'Copies of each champion with exactly 3 completed items; [count, average placement].' },
+  meta: { generated: new Date().toISOString(), lobbies, versions, note: 'Copies of each champion with exactly 3 completed items (Thief\'s Gloves excluded); items: [count, average placement, top-4 count].' },
   units: {},
 };
 for (const [name, s] of acc) {
   if (s.n < 5) continue;
   out.units[name] = {
-    n: s.n, avg: r2(s.sum / s.n),
+    n: s.n, avg: r2(s.sum / s.n), top4: s.top4 || 0,
     items: itemsOut(s.items),
     builds: [...s.builds].filter(([, [n]]) => n >= 3).sort((a, b) => b[1][0] - a[1][0]).slice(0, 15).map(([k, [n, sum]]) => [k.split(' + '), n, r2(sum / n)]),
     byTrait: Object.fromEntries([...s.byTrait].filter(([, t]) => t.n >= 20).map(([k, t]) => [k, { n: t.n, avg: r2(t.sum / t.n), items: itemsOut(t.items) }])),

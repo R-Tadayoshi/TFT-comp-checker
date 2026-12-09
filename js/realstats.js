@@ -28,9 +28,11 @@ export function itemRows(ctx) {
   if (!ctx) return new Map();
   const out = new Map();
   for (const [name, [n, avg]] of Object.entries(ctx.items)) {
+    if (name === "Thief's Gloves") continue;
     const share = n / ctx.n;
-    const gain = (ctx.avg - avg) * (n / (n + 15)); // positive = places better than the champion usually does
-    out.set(name, { n, avg, share, gain, score: share + 0.05 * gain });
+    const gain = (ctx.avg - avg) * (n / (n + 20)); // positive = places better than the champion usually does
+    // Weights chosen on the bambootft benchmark (scripts/benchmark-items.mjs): share first, placement as a tiebreaker.
+    out.set(name, { n, avg, share, gain, score: share + 0.2 * gain });
   }
   return out;
 }
