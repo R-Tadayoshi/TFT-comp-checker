@@ -289,11 +289,42 @@ ok('36 standard items, each built from two of the 8 components, stats = sum of t
   const ids = new Set(s19.components.map((c) => c.id));
   for (const it of s19.items) assert.ok(it.components.length === 2 && it.components.every((x) => ids.has(x)), it.name);
   const ie = s19.items.find((i) => i.name === 'Infinity Edge');
-  assert.deepEqual(ie.stats, { ad: 0.1, crit: 0.2 });
+  assert.deepEqual(ie.stats, { ad: 0.1, crit: 0.2, precision: 1 });
   const wm = s19.items.find((i) => i.name === "Warmog's Armor");
-  assert.deepEqual(wm.stats, { hp: 300 });
+  assert.deepEqual(wm.stats, { hp: 300, hpPct: 0.18 });
   const rab = s19.items.find((i) => i.name === "Rabadon's Deathcap");
-  assert.deepEqual(rab.stats, { ap: 20 });
+  assert.deepEqual(rab.stats, { ap: 20, apMult: 0.15 });
+});
+ok('every item documents what is counted / not counted', () => {
+  for (const it of s19.items) assert.ok(it.model && (it.model.counted || it.model.ignored), it.name);
+});
+ok('item effects change the numbers the way the item text says', () => {
+  const it = (n) => s19.items.find((i) => i.name === n);
+  const ahri = sget('Ahri'), jinx = sget('Jinx');
+  const base = computeStats(ahri, 1, []);
+  // Rabadon's: +20 AP then +15% of (100 + 20)
+  assert.ok(Math.abs(computeStats(ahri, 1, [it("Rabadon's Deathcap")]).ap - 138) < 1e-9);
+  // Warmog's: +18% max HP on top of its +300
+  const w = computeStats(ahri, 1, [it("Warmog's Armor")]);
+  assert.ok(Math.abs(w.hp - (base.hp * 1.18 + 300)) < 1e-6);
+  // Deathblade: AD +10%+10% from two BF parts, then x1.15
+  const jb = computeStats(jinx, 1, []);
+  assert.ok(Math.abs(computeStats(jinx, 1, [it('Deathblade')]).ad - jb.ad * 1.2 * 1.15) < 1e-9);
+  // Guinsoo's averaged stacking AS
+  assert.ok(Math.abs(computeStats(jinx, 1, [it("Guinsoo's Rageblade")]).as - jinx.stats.as * (1 + 0.1 + 0.7)) < 1e-9);
+  // Spear of Shojin makes a caster cast sooner
+  assert.ok(computeStats(ahri, 1, [it('Spear of Shojin')]).firstCast < base.firstCast);
+  // Precision: one item lets abilities crit, a second adds +10% crit damage
+  const ie = it('Infinity Edge'), jg = it('Jeweled Gauntlet');
+  assert.ok(computeStats(ahri, 1, [jg]).spellIdx > base.spellIdx);
+  assert.ok(Math.abs(computeStats(ahri, 1, [ie, jg]).critMult - (ahri.stats.critMult + 0.1)) < 1e-9);
+});
+ok('Adaptive Helm depends on the unit role', () => {
+  const helm = s19.items.find((i) => i.name === 'Adaptive Helm');
+  const garen = sget('Garen'), ahri = sget('Ahri');
+  assert.equal(computeStats(garen, 1, [helm]).armor - computeStats(garen, 1, []).armor, 30 + 0);
+  assert.ok(computeStats(ahri, 1, [helm]).ap - 100 >= 10);
+  assert.equal(computeStats(ahri, 1, [helm]).armor, ahri.stats.armor);
 });
 ok('role label picks the default build type', () => {
   assert.equal(guessMode(sget('Garen')), 'tank');
@@ -304,7 +335,7 @@ ok('role label picks the default build type', () => {
 ok('best 3-item build on real data: an AP caster gets AP items, a tank gets defensive ones', () => {
   // Flat stats only: a caster wants AP or mana regen (faster casts) on every item, never AD/armor-only ones.
   const ahri = bestBuilds(sget('Ahri'), 2, 'ap', s19.items, 3, 3)[0];
-  assert.ok(ahri.items.every((i) => (i.stats.ap || 0) > 0 || (i.stats.manaRegen || 0) > 0), 'Ahri build: ' + ahri.items.map((i) => i.name).join(', '));
+  assert.ok(ahri.items.every((i) => (i.stats.ap || 0) > 0 || (i.stats.manaRegen || 0) > 0 || (i.roleStats && i.roleStats.other.ap)), 'Ahri build: ' + ahri.items.map((i) => i.name).join(', '));
   assert.ok(ahri.items.some((i) => (i.stats.ap || 0) > 0));
   const garen = bestBuilds(sget('Garen'), 2, 'tank', s19.items, 3, 3)[0];
   assert.ok(garen.items.every((i) => (i.stats.hp || 0) > 0 || (i.stats.armor || 0) > 0 || (i.stats.mr || 0) > 0), 'Garen build: ' + garen.items.map((i) => i.name).join(', '));

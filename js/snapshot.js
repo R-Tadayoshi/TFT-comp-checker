@@ -22,6 +22,7 @@ export function buildFromSnapshot(src) {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   // A completed item here is its two components' flat stats plus an effect text.
+  const fx = src.effects || {};
   const items = (src.items || [])
     .map(([id, name, a, b, desc]) => {
       const ca = comp[a], cb = comp[b];
@@ -29,8 +30,11 @@ export function buildFromSnapshot(src) {
       return {
         id, name, icon: ic.item ? `${ic.item}${id}.png` : null,
         components: [ca.id, cb.id],
-        stats: addStats([ca.stats, cb.stats]),
+        stats: addStats([ca.stats, cb.stats, (fx[name] || {}).stats]),
         desc,
+        // What the numbers include and leave out, for the UI. roleStats depends on the unit's role.
+        model: fx[name] ? { counted: fx[name].counted || '', ignored: fx[name].ignored || '' } : null,
+        roleStats: fx[name] && fx[name].roles ? fx[name].roles : null,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -75,6 +79,7 @@ export function buildFromSnapshot(src) {
       source: `${src.source} snapshot, build ${src.build}, fetched ${src.fetchedAt}`,
       snapshot: true,
       excluded,
+      assumptions: src.assumptions || '',
       counts: { champions: champions.length, traits: traits.length, items: items.length },
     },
     champions,

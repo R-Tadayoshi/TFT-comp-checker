@@ -412,13 +412,24 @@ const STAT_LABEL = {
   dodge: (v) => `${signed(v, (x) => pct(x))} Dodge`,
   hpPct: (v) => `${signed(v, (x) => pct(x))} base HP`,
   shield: (v) => `${signed(v, (x) => pct(x))} HP as shield`,
+  adMult: (v) => `${signed(v, (x) => pct(x))} extra AD (all sources)`,
+  apMult: (v) => `${signed(v, (x) => pct(x))} extra AP (all sources)`,
+  manaPerAttack: (v) => `${signed(v, f1)} Mana/attack`,
+  precision: () => 'Ability crit',
 };
 
 function statChips(it) {
   const keys = Object.keys(it.stats).filter((k) => STAT_LABEL[k] && it.stats[k]);
-  if (!keys.length) return [h('span', { class: 'chip faint', text: 'effect only' })];
-  return keys.map((k) => h('span', { class: 'chip', text: STAT_LABEL[k](it.stats[k]) }));
+  const out = keys.map((k) => h('span', { class: 'chip', text: STAT_LABEL[k](it.stats[k]) }));
+  if (it.roleStats) out.push(h('span', { class: 'chip', text: 'Role bonus' }));
+  if (!out.length) return [h('span', { class: 'chip faint', text: 'effect only' })];
+  return out;
 }
+
+// Plain-text note of what an item's numbers include and what they leave out (hover text).
+const modelNote = (it) => it.model
+  ? `\n\nCounted: ${it.model.counted || 'flat stats only'}${it.model.ignored ? `\nNot counted: ${it.model.ignored}` : ''}`
+  : '';
 
 const ROWS = [
   { k: 'hp', label: 'Health', fmt: f0 },
@@ -538,7 +549,7 @@ function rankPanel(c, star, naked, modeKey, extra) {
       const w = Math.min(50, (Math.abs(v) / maxAbs) * 50);
       return h('button', {
         class: 'rank-row' + (on ? ' on' : ''), type: 'button', role: 'listitem', 'data-fk': 'rank:' + r.it.id,
-        title: `${r.it.name}\n${r.it.desc}`, onclick: () => equip(r.it.id),
+        title: `${r.it.name}\n${r.it.desc}${modelNote(r.it)}`, onclick: () => equip(r.it.id),
       },
         pic(r.it.icon, r.it.name, 44),
         h('span', { class: 'rn' },
@@ -613,7 +624,7 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
     h('div', { class: 'row between wrap' },
       h('div', null,
         h('h3', { class: 'h3', text: `Best 3-item builds for ${c.name}` }),
-        h('p', { class: 'muted small', text: `Tries every combination of ${S.data.items.length} items at ${star} star, role: ${MODES[modeKey].label}${hasT ? ', including this unit’s trait bonuses' : ''}. Flat stats only.` })),
+        h('p', { class: 'muted small', text: `Tries every combination of ${S.data.items.length} items at ${star} star, role: ${MODES[modeKey].label}${hasT ? ', including this unit’s trait bonuses' : ''}.${S.data.meta.assumptions ? ' Item effects averaged over a 20s fight (hover an item for details).' : ' Flat stats only.'}` })),
       h('button', { class: 'btn', type: 'button', disabled: S.computing ? '' : null, onclick: run, text: S.computing ? 'Calculating…' : have ? 'Recalculate' : 'Find the best builds' })),
     body);
 }

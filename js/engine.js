@@ -6,7 +6,9 @@
 //  - Ability Power starts at 100 and items add to it; ability damage scales with AP / 100.
 //  - Mana: 10 per attack (units with 10 or less max mana count attacks instead).
 //  - Crit chance is capped at 100%.
-// Conditional item effects (stacking, triggers, shields…) are NOT modelled, only flat stats.
+// Item effects: flat stats plus the stat-like parts of item text (stacking, shields, % max Health…),
+// written as stats in config/snapshots/*.source.json ("effects"). They are averaged over FIGHT_SECONDS.
+// Burn/Wound, heals on others, untargetable and similar effects are not modelled (listed per item).
 
 export const STAR_HP = 1.8;
 export const STAR_AD = 1.5;
@@ -21,13 +23,21 @@ export const MODES = {
   balanced: { label: 'Bruiser',    short: 'Bruiser',  auto: 0.50, spell: 0.50, dmg: 0.55, def: 0.45 },
 };
 
-const STAT_NAMES = ['ad', 'ap', 'as', 'armor', 'mr', 'hp', 'crit', 'critDmg', 'mana', 'manaRegen', 'amp', 'dur', 'omni', 'dodge', 'hpPct', 'shield'];
+const STAT_NAMES = ['ad', 'ap', 'as', 'armor', 'mr', 'hp', 'crit', 'critDmg', 'mana', 'manaRegen', 'amp', 'dur', 'omni', 'dodge', 'hpPct', 'shield',
+  'adMult', 'apMult', 'manaPerAttack', 'precision'];
 
-export function sumStats(items) {
+export const isFrontline = (champ) => /Tank|Fighter/.test((champ && champ.role) || '');
+
+// `champ` is optional: only role-dependent items (Adaptive Helm) need it.
+export function sumStats(items, champ) {
   const t = Object.fromEntries(STAT_NAMES.map((k) => [k, 0]));
   for (const it of items) {
     if (!it || !it.stats) continue;
     for (const k of STAT_NAMES) t[k] += it.stats[k] || 0;
+    if (it.roleStats && champ) {
+      const r = it.roleStats[isFrontline(champ) ? 'tank' : 'other'] || {};
+      for (const k of STAT_NAMES) t[k] += r[k] || 0;
+    }
   }
   return t;
 }
@@ -35,18 +45,19 @@ export function sumStats(items) {
 // `extra` holds bonuses that do not come from items (trait bonuses), same stat names as item stats.
 export function computeStats(champ, star, items, extra) {
   const s = champ.stats;
-  const b = sumStats(items);
+  const b = sumStats(items, champ);
   if (extra) for (const k of Object.keys(extra)) b[k] = (b[k] || 0) + extra[k];
   const ad0 = s.ad * Math.pow(STAR_AD, star - 1);
 
   const hp = s.hp * Math.pow(STAR_HP, star - 1) * (1 + b.hpPct) + b.hp;
-  const ad = ad0 * (1 + b.ad);
+  const ad = ad0 * (1 + b.ad) * (1 + b.adMult);
   const as = s.as * (1 + b.as);
-  const ap = 100 + b.ap;
+  const ap = (100 + b.ap) * (1 + b.apMult);
   const armor = s.armor + b.armor;
   const mr = s.mr + b.mr;
   const crit = Math.min(1, s.crit + b.crit);
-  const critMult = s.critMult + b.critDmg;
+  // Precision lets abilities crit; every Precision item after the first adds +10% crit damage.
+  const critMult = s.critMult + b.critDmg + Math.max(0, b.precision - 1) * 0.10;
   const amp = b.amp;
   const dur = Math.min(0.9, b.dur);
 
@@ -57,7 +68,7 @@ export function computeStats(champ, star, items, extra) {
   let casts = 0;
   let firstCast = null;
   if (maxMana > 0 && as > 0) {
-    const rate = byAttacks ? as : MANA_PER_ATTACK * as + b.manaRegen; // mana (or attacks) per second
+    const rate = byAttacks ? as : (MANA_PER_ATTACK + b.manaPerAttack) * as + b.manaRegen; // mana (or attacks) per second
     const need = byAttacks ? maxMana : maxMana - startMana;
     const interval = byAttacks ? maxMana / as : maxMana / rate;
     if (rate > 0) {
@@ -68,7 +79,8 @@ export function computeStats(champ, star, items, extra) {
 
   const ab = champ.ability || { adShare: 0, apShare: 1 };
   const scale = ab.adShare * (ad0 > 0 ? ad / ad0 : 1) + ab.apShare * (ap / 100);
-  const spellIdx = casts * scale * (1 + amp);
+  const spellCrit = b.precision > 0 ? 1 + crit * (critMult - 1) : 1;
+  const spellIdx = casts * scale * (1 + amp) * spellCrit;
 
   const autoDps = ad * as * (1 + crit * (critMult - 1)) * (1 + amp);
   const shield = 1 + b.shield; // a shield on max Health is extra effective Health
