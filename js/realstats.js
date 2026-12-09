@@ -112,7 +112,7 @@ export function replacements(ctx, min = 5) {
 
 // Full builds that contain every held item, best first. Placement is shrunk toward the champion's average so a
 // build seen in 4 games can't outrank one seen in 140 on luck alone.
-export function buildsWith(ctx, held, minGames = 3, prior = 15) {
+export function buildsWith(ctx, held, minGames = 5, prior = 30) {
   if (!ctx || !ctx.builds) return [];
   return ctx.builds
     .filter((b) => b[1] >= minGames && held.every((x) => b[0].includes(x)) && !b[0].includes("Thief's Gloves"))
