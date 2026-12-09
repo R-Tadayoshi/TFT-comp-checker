@@ -637,7 +637,7 @@ function rankPanel(c, star, naked, modeKey, extra) {
   );
 
   const sortSel = h('select', { 'aria-label': 'Sort items by', onchange: (e) => { S.sort = e.target.value; S.sortTouched = true; render(); } },
-    [...(hasReal ? [['real', 'Most built in high-elo games']] : []), ['score', 'Best overall (calculated)'], ['auto', 'Auto-attack damage'], ['spell', 'Ability output'], ['ehp', 'Survivability']]
+    [...(hasReal ? [['real', 'Most built in high-elo games']] : []), ['score', hasReal ? 'Calculated estimate (not validated)' : 'Best overall (calculated)'], ['auto', 'Auto-attack damage'], ['spell', 'Ability output'], ['ehp', 'Survivability']]
       .map(([v, l]) => h('option', { value: v, text: l, selected: S.sort === v ? '' : null })));
 
   const chips = h('div', { class: 'comp-chips', role: 'group', 'aria-label': 'Components you have' },

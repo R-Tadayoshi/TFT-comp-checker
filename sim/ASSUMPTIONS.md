@@ -58,3 +58,11 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 - Infernal Idol (Rock summon) and other summons, Rakan clones (Boy Band).
 - Artifacts, support items, Tactician's items, a few emblems (about 3.5% of items in real lobbies).
 - Augments (not in the match data).
+
+## Item advice check (Dec 2026)
+
+`node sim/experiments/item-agreement.mjs <item-stats.json> 40` simulates adding each single item to 47 units (generic
+board vs generic enemy) and compares the ranking with real high-elo item popularity. Result: mean Spearman 0.28,
+top-6 overlap 1.3 of 6 (Kayle 3/6, Zeri 1/6, Seraphine 4/6, Alune 4/6; most tanks and carries with conditional items near 0).
+Decision: simulated item advice is NOT shown on the site. It would disagree with real games more often than it helps.
+Revisit when the simulator beats the board-value baseline in sim/validate/lobbies.mjs.
