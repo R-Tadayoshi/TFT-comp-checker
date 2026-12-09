@@ -9,7 +9,10 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, l) => (v.startsWith('--') ? [...a, [v.slice(2), l[i + 1]]] : a), []));
 const KEY = process.env.RIOT_API_KEY;
-if (!KEY) { console.error('RIOT_API_KEY is not set.'); process.exit(1); }
+// In GitHub Actions, "::error::" lines show up as annotations, readable without the full log.
+const fail = (msg) => { console.log(`::error::${msg}`); process.exit(1); };
+process.on('unhandledRejection', (e) => fail(String(e && e.message || e)));
+if (!KEY) fail('RIOT_API_KEY is not set (add it under Settings > Secrets and variables > Actions).');
 const PLATFORM = args.platform || 'euw1';
 const REGION = args.region || 'europe';
 const WANT = Number(args.matches || 100);
@@ -83,4 +86,4 @@ for (const id of ids) {
   saved.push({ id, set: s.set, version: s.version, datetime: s.datetime });
 }
 await writeFile(indexPath, JSON.stringify([...seen, ...saved]));
-console.log(`saved ${saved.length} ranked lobbies; sets seen: ${JSON.stringify(sets)}`);
+console.log(`::notice::saved ${saved.length} ranked lobbies; sets seen: ${JSON.stringify(sets)}`);
