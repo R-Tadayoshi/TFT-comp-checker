@@ -1,7 +1,7 @@
 import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, bestBuilds, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
-import { loadRealStats, context as realContext, itemRows as realRows, enoughData } from './realstats.js';
+import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, replacements } from './realstats.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -533,8 +533,13 @@ function rankPanel(c, star, naked, modeKey, extra) {
   const baseScore = scoreOf(baseStats, naked, modeKey);
 
   const ctx = realCtx(c);
-  const real = realRows(ctx);
   const hasReal = enoughData(ctx);
+  // With items already in the build, rank by what players added next to exactly those items (when there are enough games).
+  const cond = hasReal && baseItems.length ? conditional(ctx, baseItems.map((i) => i.name)) : null;
+  const real = cond ? cond.rows : realRows(ctx);
+  const realBasis = cond
+    ? `${cond.n} high-elo ${c.name} builds that also had ${baseItems.map((i) => i.name).join(' and ')}`
+    : ctx ? `${ctx.label} (${ctx.n} full builds from ${S.real.meta.lobbies} ranked lobbies)${baseItems.length ? '; too few games with exactly these other items, so this is the overall ranking' : ''}` : '';
   if (S.sort === 'real' && !hasReal) S.sort = 'score';
   let rows = S.data.items
     .filter((it) => !baseItems.includes(it))
@@ -559,7 +564,7 @@ function rankPanel(c, star, naked, modeKey, extra) {
   const maxAbs = Math.max(0.05, ...rows.map((r) => Math.abs(r[S.sort])));
   const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
   const sortLabel = { score: 'build score', auto: 'auto-attack damage', spell: 'ability output', ehp: 'survivability', real: 'real games' }[S.sort];
-  const realLine = (rr) => (rr ? `Real games: on ${pct(rr.share)} of ${c.name} builds · avg place ${rr.avg.toFixed(2)}${rr.gain > 0.05 ? ' (better than usual)' : rr.gain < -0.05 ? ' (worse than usual)' : ''}` : hasReal ? 'Real games: rarely built on this unit' : null);
+  const realLine = (rr) => (rr ? `Real games: on ${pct(rr.share)} of ${cond ? 'these' : c.name} builds · avg place ${rr.avg.toFixed(2)}${rr.n < 20 ? ` (only ${rr.n} games)` : ''}${rr.gain > 0.05 ? ' (better than usual)' : rr.gain < -0.05 ? ' (worse than usual)' : ''}` : hasReal ? 'Real games: rarely built on this unit' : null);
 
   const list = h('div', { class: 'ranking', role: 'list' },
     shown.map((r) => {
@@ -606,7 +611,7 @@ function rankPanel(c, star, naked, modeKey, extra) {
     h('div', { class: 'rank-head' },
       h('h3', { class: 'h3', text: `Best item for slot ${slot + 1} of build ${S.edit}` }),
       h('p', { class: 'muted small' }, S.sort === 'real'
-        ? `Ranked by how often high-elo players build each item on ${ctx.label} (${ctx.n} full builds from ${S.real.meta.lobbies} ranked lobbies). Click an item to put it in the highlighted slot.`
+        ? `Ranked by how often high-elo players built each item, in ${realBasis}. Click an item to put it in the highlighted slot.`
         : `Percentages show how ${sortLabel} changes versus ${baseItems.length ? 'the rest of the build' : 'a unit with no items'}. Click an item to put it in the highlighted slot.`)),
     h('div', { class: 'rank-tools' }, search, sortSel),
     chips,
@@ -655,8 +660,18 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
         h('button', { class: 'btn small', type: 'button', onclick: () => setBuild('A', its.map((i) => i.id)), text: 'Use as build A' }),
         h('button', { class: 'btn small ghost', type: 'button', onclick: () => { S.compare = true; setBuild('B', its.map((i) => i.id)); }, text: 'Compare as B' }));
     }))) : null;
+  const rep = enoughData(ctx) ? replacements(ctx) : null;
+  const missBox = rep && rep.rows && rep.rows.length ? h('div', { class: 'real-builds' },
+    h('h3', { class: 'h3', text: `Missing an item from ${c.name}’s usual build?` }),
+    h('p', { class: 'muted small', text: `Usual build: ${rep.core.items.join(' · ')} (${rep.core.n} games, avg place ${rep.core.avg.toFixed(2)}). Below: what players built instead when one of those items was missing, from real games. Few games means a rough answer.` }),
+    h('ul', { class: 'miss-list' }, rep.rows.map((r) => h('li', null,
+      h('b', { text: `Without ${r.missing}: ` }),
+      r.options.length
+        ? r.options.map((o, i) => h('span', { class: 'chip', title: `${r.keep.join(' + ')} + ${o.item}`, text: `${i === 0 ? 'best: ' : ''}${o.item} · avg ${o.avg.toFixed(2)} · ${o.n} games` }))
+        : h('span', { class: 'muted', text: 'not enough games yet' }))))) : null;
   return h('div', { class: 'builds' },
     realBuilds,
+    missBox,
     h('div', { class: 'row between wrap' },
       h('div', null,
         h('h3', { class: 'h3', text: `Calculated best 3-item builds for ${c.name}` }),

@@ -81,7 +81,8 @@ for (const [name, s] of acc) {
   out.units[name] = {
     n: s.n, avg: r2(s.sum / s.n), top4: s.top4 || 0,
     items: itemsOut(s.items),
-    builds: [...s.builds].filter(([, [n]]) => n >= 3).sort((a, b) => b[1][0] - a[1][0]).slice(0, 15).map(([k, [n, sum]]) => [k.split(' + '), n, r2(sum / n)]),
+    // Every exact build seen at least twice: used for the most played builds and for "what if I miss an item" answers.
+    builds: [...s.builds].filter(([, [n]]) => n >= 2).sort((a, b) => b[1][0] - a[1][0]).map(([k, [n, sum, t4]]) => [k.split(' + '), n, r2(sum / n), t4]),
     byTrait: Object.fromEntries([...s.byTrait].filter(([, t]) => t.n >= 20).map(([k, t]) => [k, { n: t.n, avg: r2(t.sum / t.n), items: itemsOut(t.items) }])),
   };
 }

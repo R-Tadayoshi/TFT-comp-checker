@@ -38,3 +38,55 @@ export function itemRows(ctx) {
 }
 
 export const enoughData = (ctx) => !!ctx && ctx.n >= MIN_GAMES;
+
+// "Given the items already in the build, what did players add?" Uses exact builds that contain every held item.
+// Returns null when fewer than `min` such builds exist (then the champion-wide ranking is the better guide).
+export function conditional(ctx, held, min = 15) {
+  if (!ctx || !ctx.builds || !held.length) return null;
+  const has = (b) => held.every((h) => b[0].includes(h));
+  const list = ctx.builds.filter(has);
+  const n = list.reduce((s, b) => s + b[1], 0);
+  if (n < min) return null;
+  const avg = list.reduce((s, b) => s + b[1] * b[2], 0) / n;
+  const per = new Map();
+  for (const [items, k, a] of list) {
+    // each build contributes its other items (an item held twice still counts once)
+    const rest = new Set(items.filter((x) => !held.includes(x)));
+    for (const x of rest) { const r = per.get(x) || [0, 0]; r[0] += k; r[1] += k * a; per.set(x, r); }
+  }
+  const rows = new Map();
+  for (const [name, [k, sum]] of per) {
+    if (name === "Thief's Gloves") continue;
+    const a = sum / k, share = k / n, gain = (avg - a) * (k / (k + 20));
+    rows.set(name, { n: k, avg: a, share, gain, score: share + 0.2 * gain });
+  }
+  return { n, avg, rows };
+}
+
+// For the most played build: if one of its items is missing, which replacement did players use, and how did it go?
+// Answers come from exact builds holding the other two items. Replacements need at least `min` games.
+export function replacements(ctx, min = 5) {
+  if (!ctx || !ctx.builds || !ctx.builds.length) return [];
+  const core = ctx.builds[0];
+  const out = [];
+  for (const missing of new Set(core[0])) {
+    const keep = core[0].slice();
+    keep.splice(keep.indexOf(missing), 1);
+    const alts = new Map();
+    for (const [items, k, a] of ctx.builds) {
+      if (items.includes(missing)) continue;
+      const rest = items.slice();
+      let ok = true;
+      for (const x of keep) { const i = rest.indexOf(x); if (i < 0) { ok = false; break; } rest.splice(i, 1); }
+      if (!ok || !rest.length) continue;
+      const x = rest[0];
+      if (x === "Thief's Gloves") continue;
+      const r = alts.get(x) || [0, 0]; r[0] += k; r[1] += k * a; alts.set(x, r);
+    }
+    const options = [...alts].filter(([, [k]]) => k >= min).map(([item, [k, sum]]) => ({ item, n: k, avg: sum / k }))
+      // best placement first, but a tiny sample cannot beat a solid one by luck alone
+      .sort((a, b) => (a.avg + 1 / Math.sqrt(a.n)) - (b.avg + 1 / Math.sqrt(b.n)));
+    out.push({ missing, keep, options: options.slice(0, 3) });
+  }
+  return { core: { items: core[0], n: core[1], avg: core[2] }, rows: out };
+}

@@ -375,4 +375,23 @@ ok('stacking-per-attack items stack less on slow attackers', () => {
   });
 }
 
+{
+  const { conditional, replacements } = await import('../js/realstats.js');
+  const ctx = { n: 100, avg: 4, items: {}, builds: [
+    [['G', 'J', 'S'], 40, 3.5], [['G', 'R', 'S'], 20, 4.5], [['G', 'J', 'V'], 10, 3.0], [['J', 'R', 'S'], 8, 4.0], [['G', 'J', 'J'], 3, 5.0],
+  ] };
+  ok('real-game stats: ranking given the items already held, and replacements when a usual item is missing', () => {
+    const c = conditional(ctx, ['G'], 10);
+    assert.equal(c.n, 73);
+    assert.equal(c.rows.get('J').n, 53); // G+J+J counts once
+    assert.equal(conditional(ctx, ['V', 'R'], 1), null);
+    const r = replacements(ctx, 5);
+    assert.deepEqual(r.core.items, ['G', 'J', 'S']);
+    const noJ = r.rows.find((x) => x.missing === 'J');
+    assert.equal(noJ.options[0].item, 'R');
+    const noS = r.rows.find((x) => x.missing === 'S');
+    assert.equal(noS.options[0].item, 'V');
+  });
+}
+
 console.log(`\n${n} checks passed`);
