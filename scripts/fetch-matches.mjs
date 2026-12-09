@@ -18,7 +18,7 @@ if (!KEY) fail('RIOT_API_KEY is not set (add it under Settings > Secrets and var
 const PLATFORM = args.platform || 'euw1';
 const REGION = args.region || 'europe';
 const WANT = Number(args.matches || 100);
-const PLAYERS = Number(args.players || 40);
+const PLAYERS = Number(args.players || Math.max(40, WANT));
 const OUT = args.out || 'data/matches';
 const PACE_MS = Number(args.pace || 1250);
 
@@ -70,7 +70,7 @@ const have = new Set(seen.map((s) => s.id));
 const ids = new Set();
 for (const p of puuids) {
   if (ids.size >= WANT * 2) break;
-  const list = await riot(REGION, `/tft/match/v1/matches/by-puuid/${p}/ids?count=10`);
+  const list = await riot(REGION, `/tft/match/v1/matches/by-puuid/${p}/ids?count=20`);
   for (const id of list) if (!have.has(id)) ids.add(id);
 }
 console.log(`candidate matches: ${ids.size}`);
