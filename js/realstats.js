@@ -108,3 +108,14 @@ export function replacements(ctx, min = 5) {
   }
   return { core: { items: core[0], n: core[1], avg: core[2] }, rows: out };
 }
+
+
+// Full builds that contain every held item, best first. Placement is shrunk toward the champion's average so a
+// build seen in 4 games can't outrank one seen in 140 on luck alone.
+export function buildsWith(ctx, held, minGames = 3, prior = 15) {
+  if (!ctx || !ctx.builds) return [];
+  return ctx.builds
+    .filter((b) => b[1] >= minGames && held.every((x) => b[0].includes(x)) && !b[0].includes("Thief's Gloves"))
+    .map(([items, n, avg, top4]) => ({ items, n, avg, top4: top4 == null ? null : top4 / n, delta: avg - ctx.avg, adj: (avg * n + ctx.avg * prior) / (n + prior) }))
+    .sort((a, b) => a.adj - b.adj);
+}

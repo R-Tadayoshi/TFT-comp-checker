@@ -333,3 +333,10 @@ input[type='search']::placeholder { color: var(--dim); }
 .miss-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .comp-pick { display: flex; flex-direction: column; gap: 4px; }
 .comp-pick select { max-width: 320px; }
+
+.finder .combo-score { display:flex; flex-direction:column; align-items:flex-end; min-width:92px; }
+.finder .combo-score b { font-size:1.15rem; }
+.finder .needs { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:4px; }
+.finder .need { display:inline-flex; align-items:center; gap:4px; font-size:.78rem; opacity:.85; }
+.finder .need.lack { color:#e0a96d; opacity:1; }
+.finder .need.ok { color:#7fc79a; opacity:1; }

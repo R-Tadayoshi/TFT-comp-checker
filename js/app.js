@@ -1,7 +1,7 @@
 import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, bestBuilds, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
-import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, replacements, compsFor, confidence } from './realstats.js';
+import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, replacements, compsFor, confidence } from './realstats.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -665,6 +665,50 @@ function rankPanel(c, star, naked, modeKey, extra) {
   );
 }
 
+function buildFinder(c) {
+  const ctx = realCtx(c);
+  if (!enoughData(ctx)) return null;
+  const arr = currentArr();
+  const held = arr.map((id) => S.item[id]).filter(Boolean);
+  const names = held.map((i) => i.name);
+  const byName = Object.fromEntries(S.data.items.map((i) => [i.name, i]));
+  const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
+  const all = buildsWith(ctx, names);
+  const shown = S.finderAll ? all : all.slice(0, 5);
+  const need = (its) => {
+    const cnt = {};
+    for (const it of its) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1;
+    return cnt;
+  };
+  const haveAny = Object.values(S.have).some((n) => n > 0);
+  const title = held.length ? `Best builds with ${names.join(' + ')}` : `Best builds for ${c.name}`;
+  const rows = shown.map((b) => {
+    const its = b.items.map((x) => byName[x]).filter(Boolean);
+    const cnt = need(its);
+    const comps = Object.entries(cnt).map(([k, n]) => {
+      const lack = haveAny ? Math.max(0, n - (S.have[k] || 0)) : 0;
+      return h('span', { class: 'need' + (haveAny ? (lack ? ' lack' : ' ok') : ''), title: haveAny ? (lack ? `You are missing ${lack}` : 'You have enough') : '' },
+        pic((S.comp[k] || {}).icon, cname(k), 18, 'sq'), h('span', { text: `${n}× ${cname(k)}${lack ? ` (need ${lack} more)` : ''}` }));
+    });
+    const placeCls = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
+    return h('li', { class: 'combo finder-row' },
+      h('span', { class: 'combo-items' }, its.map((it) => pic(it.icon, it.name, 40))),
+      h('span', { class: 'combo-names' },
+        h('b', { text: its.map((i) => i.name).join(' · ') }),
+        h('span', { class: 'recipe', text: `${b.n} games${confText(b.n)}${b.top4 != null ? ` · top 4 in ${pct(b.top4)}` : ''}` }),
+        h('span', { class: 'needs' }, comps)),
+      h('span', { class: 'combo-score' },
+        h('b', { text: b.avg.toFixed(2) }),
+        h('span', { class: 'dl ' + placeCls, text: `${b.delta > 0 ? '+' : '−'}${Math.abs(b.delta).toFixed(2)} vs usual` })),
+      h('button', { class: 'btn small', type: 'button', onclick: () => setBuild(S.edit, its.map((i) => i.id)), text: 'Use this build' }));
+  });
+  return h('div', { class: 'real-builds finder' },
+    h('h3', { class: 'h3', text: title }),
+    h('p', { class: 'muted small', text: `From ${ctx.label}. Average placement (lower is better) against ${c.name}'s usual ${ctx.avg.toFixed(2)}. Ranked with a correction for small samples, so a build seen in a handful of games doesn't jump to the top. Click items in the build above to narrow it down.` }),
+    all.length ? h('ol', { class: 'combos' }, rows) : h('p', { class: 'muted small', text: held.length ? 'No recorded builds have all of these items yet. Try removing one, or look at what players built instead below.' : 'Not enough games yet.' }),
+    all.length > 5 ? h('button', { class: 'link', type: 'button', onclick: () => { S.finderAll = !S.finderAll; render(); }, text: S.finderAll ? 'Show fewer' : `Show all ${all.length} builds` }) : null);
+}
+
 function buildsPanel(c, star, modeKey, extra, hasT) {
   const key = `${c.id}|${star}|${modeKey}|${JSON.stringify(extra)}`;
   const have = S.builds && S.builds.key === key ? S.builds.list : null;
@@ -803,7 +847,7 @@ function renderLab() {
     statTable(base, naked, cols, modeKey, hasT, enoughData(realCtx(c)) ? realCtx(c) : null),
     ability);
 
-  box.replaceChildren(head, h('div', { class: 'lab-grid' }, left, rankPanel(c, ref.star, naked, modeKey, extra)), buildsPanel(c, ref.star, modeKey, extra, hasT));
+  box.replaceChildren(head, buildFinder(c), h('div', { class: 'lab-grid' }, left, rankPanel(c, ref.star, naked, modeKey, extra)), buildsPanel(c, ref.star, modeKey, extra, hasT));
 }
 
 /* ───────────── render orchestration ───────────── */
