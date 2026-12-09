@@ -1,17 +1,18 @@
-name: Download real lobbies for simulator testing
+name: Download real lobbies
 
+# Daily: new ranked lobbies from EUW, KR and NA high-elo ladders, stored on the match-data branch
+# (never deployed). Manual runs can pick one region and a lobby count.
 on:
+  schedule:
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       matches:
-        description: 'How many lobbies to download'
-        default: '100'
-      platform:
-        description: 'Ladder platform (euw1, na1, kr, ...)'
-        default: 'euw1'
-      region:
-        description: 'Match region (europe, americas, asia, sea)'
-        default: 'europe'
+        description: 'How many lobbies to download per region'
+        default: '400'
+      targets:
+        description: 'platform:region pairs, space separated'
+        default: 'euw1:europe kr:asia na1:americas'
 
 permissions:
   contents: write
@@ -23,25 +24,30 @@ concurrency:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Lobbies live on their own branch so they never trigger a site deploy.
       - name: Get existing lobbies
         run: |
-          git fetch origin match-data || true
           mkdir -p data/matches
-          if git rev-parse --verify origin/match-data >/dev/null 2>&1; then
-            git --work-tree=data/matches checkout origin/match-data -- . 2>/dev/null || true
-            git reset -q
+          if git fetch origin +match-data:refs/remotes/origin/match-data; then
+            git archive origin/match-data | tar -x -C data/matches
           fi
+          ls data/matches | wc -l
       - name: Download
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
-        run: node scripts/fetch-matches.mjs --matches "${{ inputs.matches }}" --platform "${{ inputs.platform }}" --region "${{ inputs.region }}" --out data/matches
+          MATCHES: ${{ inputs.matches || '400' }}
+          TARGETS: ${{ inputs.targets || 'euw1:europe kr:asia na1:americas' }}
+        run: |
+          for t in $TARGETS; do
+            node scripts/fetch-matches.mjs --matches "$MATCHES" --platform "${t%%:*}" --region "${t##*:}" --out data/matches || echo "::warning::download failed for $t"
+          done
+      - name: Build item statistics
+        run: node scripts/build-item-stats.mjs data/matches data/matches/item-stats.json
       - name: Save to the match-data branch
         run: |
           cd data/matches
