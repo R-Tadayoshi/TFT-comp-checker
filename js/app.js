@@ -1,6 +1,7 @@
 import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, bestBuilds, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
+import { loadRealStats, context as realContext, itemRows as realRows, enoughData } from './realstats.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -64,7 +65,7 @@ const S = {
   team: [], cap: 9,
   ref: null,                 // unit shown in the item lab: { id, star, items[], mode? }
   edit: 'A', slot: 0, B: [], compare: false,
-  sort: 'score', itemQ: '', itemComp: '', showAll: false,
+  sort: 'score', sortTouched: false, real: null, itemQ: '', itemComp: '', showAll: false,
   filters: { q: '', cost: 0, trait: '' },
   builds: null, computing: false,
   rules: {}, tinfo: null, traitsOn: true,
@@ -353,6 +354,18 @@ function renderTeam() {
   );
 }
 
+// Real-game context for a champion: its main comp trait when it is on the board, otherwise all its games.
+function boardMainTrait() {
+  const active = traitCounts().filter((x) => S.trait[x.name] && S.trait[x.name].tiers.length > 1 && x.count >= S.trait[x.name].tiers[0].min);
+  active.sort((a, b) => b.count - a.count);
+  return active.length ? active[0].name : null;
+}
+function realCtx(c) {
+  if (!S.real) return null;
+  const onBoard = S.team.some((u) => u.id === c.id);
+  return realContext(S.real, c.name, onBoard ? boardMainTrait() : null);
+}
+
 function traitCounts() {
   const seen = new Map();
   for (const u of S.team) {
@@ -519,13 +532,18 @@ function rankPanel(c, star, naked, modeKey, extra) {
   const baseStats = computeStats(c, star, baseItems, extra);
   const baseScore = scoreOf(baseStats, naked, modeKey);
 
+  const ctx = realCtx(c);
+  const real = realRows(ctx);
+  const hasReal = enoughData(ctx);
+  if (S.sort === 'real' && !hasReal) S.sort = 'score';
   let rows = S.data.items
     .filter((it) => !baseItems.includes(it))
     .map((it) => {
       const st = computeStats(c, star, [...baseItems, it], extra);
       const rel = (a, b) => (b > 0 ? a / b - 1 : 0);
+      const rr = real.get(it.name) || null;
       return {
-        it, st,
+        it, st, rr, real: rr ? rr.score : 0,
         score: scoreOf(st, naked, modeKey) / baseScore - 1,
         auto: rel(st.autoDps, baseStats.autoDps),
         spell: rel(st.spellIdx, baseStats.spellIdx),
@@ -540,7 +558,8 @@ function rankPanel(c, star, naked, modeKey, extra) {
   const shown = S.showAll ? rows : rows.slice(0, 12);
   const maxAbs = Math.max(0.05, ...rows.map((r) => Math.abs(r[S.sort])));
   const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
-  const sortLabel = { score: 'build score', auto: 'auto-attack damage', spell: 'ability output', ehp: 'survivability' }[S.sort];
+  const sortLabel = { score: 'build score', auto: 'auto-attack damage', spell: 'ability output', ehp: 'survivability', real: 'real games' }[S.sort];
+  const realLine = (rr) => (rr ? `Real games: on ${pct(rr.share)} of ${c.name} builds · avg place ${rr.avg.toFixed(2)}${rr.gain > 0.05 ? ' (better than usual)' : rr.gain < -0.05 ? ' (worse than usual)' : ''}` : hasReal ? 'Real games: rarely built on this unit' : null);
 
   const list = h('div', { class: 'ranking', role: 'list' },
     shown.map((r) => {
@@ -555,9 +574,10 @@ function rankPanel(c, star, naked, modeKey, extra) {
         h('span', { class: 'rn' },
           h('b', { text: r.it.name }),
           h('span', { class: 'recipe', text: r.it.components.map(cname).join(' + ') }),
-          h('span', { class: 'chips' }, statChips(r.it))),
+          h('span', { class: 'chips' }, statChips(r.it)),
+          hasReal ? h('span', { class: 'recipe real-line', text: realLine(r.rr) }) : null),
         h('span', { class: 'rv' },
-          h('span', { class: 'dl ' + (v > 0.0005 ? 'up' : v < -0.0005 ? 'down' : ''), text: signed(v, (x) => pct(x, 1)) }),
+          h('span', { class: 'dl ' + (v > 0.0005 ? 'up' : v < -0.0005 ? 'down' : ''), text: S.sort === 'real' ? (r.rr ? pct(r.rr.share) + ' built' : '—') : signed(v, (x) => pct(x, 1)) }),
           h('span', { class: 'bar', 'aria-hidden': 'true' }, h('span', { class: 'fill ' + (v >= 0 ? 'pos' : 'neg'), '--w': w + '%' })),
           h('span', { class: 'mm' },
             h('span', { class: r.auto > 0.0005 ? 'up' : r.auto < -0.0005 ? 'down' : '', text: 'Auto ' + signed(r.auto, (x) => pct(x)) }),
@@ -568,8 +588,8 @@ function rankPanel(c, star, naked, modeKey, extra) {
     !rows.length ? h('p', { class: 'muted', text: 'No item matches.' }) : null,
   );
 
-  const sortSel = h('select', { 'aria-label': 'Sort items by', onchange: (e) => { S.sort = e.target.value; render(); } },
-    [['score', 'Best overall'], ['auto', 'Auto-attack damage'], ['spell', 'Ability output'], ['ehp', 'Survivability']]
+  const sortSel = h('select', { 'aria-label': 'Sort items by', onchange: (e) => { S.sort = e.target.value; S.sortTouched = true; render(); } },
+    [...(hasReal ? [['real', 'Most built in high-elo games']] : []), ['score', 'Best overall (calculated)'], ['auto', 'Auto-attack damage'], ['spell', 'Ability output'], ['ehp', 'Survivability']]
       .map(([v, l]) => h('option', { value: v, text: l, selected: S.sort === v ? '' : null })));
 
   const chips = h('div', { class: 'comp-chips', role: 'group', 'aria-label': 'Filter items by component' },
@@ -585,7 +605,9 @@ function rankPanel(c, star, naked, modeKey, extra) {
   return h('div', { class: 'rank' },
     h('div', { class: 'rank-head' },
       h('h3', { class: 'h3', text: `Best item for slot ${slot + 1} of build ${S.edit}` }),
-      h('p', { class: 'muted small' }, `Percentages show how ${sortLabel} changes versus ${baseItems.length ? 'the rest of the build' : 'a unit with no items'}. Click an item to put it in the highlighted slot.`)),
+      h('p', { class: 'muted small' }, S.sort === 'real'
+        ? `Ranked by how often high-elo players build each item on ${ctx.label} (${ctx.n} full builds from ${S.real.meta.lobbies} ranked lobbies). Click an item to put it in the highlighted slot.`
+        : `Percentages show how ${sortLabel} changes versus ${baseItems.length ? 'the rest of the build' : 'a unit with no items'}. Click an item to put it in the highlighted slot.`)),
     h('div', { class: 'rank-tools' }, search, sortSel),
     chips,
     list,
@@ -620,10 +642,24 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
       render();
     }, 30);
   };
+  const ctx = realCtx(c);
+  const byName = Object.fromEntries(S.data.items.map((i) => [i.name, i]));
+  const realBuilds = ctx && ctx.builds && ctx.builds.length ? h('div', { class: 'real-builds' },
+    h('h3', { class: 'h3', text: `Most played full builds for ${c.name} in high-elo games` }),
+    h('ol', { class: 'combos' }, ctx.builds.slice(0, 6).map(([names, n, avg]) => {
+      const its = names.map((x) => byName[x]).filter(Boolean);
+      return h('li', { class: 'combo' },
+        h('span', { class: 'combo-items' }, its.map((it) => pic(it.icon, it.name, 40))),
+        h('span', { class: 'combo-names' }, h('b', { text: names.join(' · ') }), h('span', { class: 'recipe', text: `${n} games · avg place ${avg.toFixed(2)}` })),
+        h('span', null),
+        h('button', { class: 'btn small', type: 'button', onclick: () => setBuild('A', its.map((i) => i.id)), text: 'Use as build A' }),
+        h('button', { class: 'btn small ghost', type: 'button', onclick: () => { S.compare = true; setBuild('B', its.map((i) => i.id)); }, text: 'Compare as B' }));
+    }))) : null;
   return h('div', { class: 'builds' },
+    realBuilds,
     h('div', { class: 'row between wrap' },
       h('div', null,
-        h('h3', { class: 'h3', text: `Best 3-item builds for ${c.name}` }),
+        h('h3', { class: 'h3', text: `Calculated best 3-item builds for ${c.name}` }),
         h('p', { class: 'muted small', text: `Tries every combination of ${S.data.items.length} items at ${star} star, role: ${MODES[modeKey].label}${hasT ? ', including this unit’s trait bonuses' : ''}.${S.data.meta.assumptions ? ' Item effects averaged over a 20s fight (hover an item for details).' : ' Flat stats only.'}` })),
       h('button', { class: 'btn', type: 'button', disabled: S.computing ? '' : null, onclick: run, text: S.computing ? 'Calculating…' : have ? 'Recalculate' : 'Find the best builds' })),
     body);
@@ -783,6 +819,8 @@ async function boot() {
     S.trait = Object.fromEntries(data.traits.map((t) => [t.name, t]));
     S.comp = Object.fromEntries(data.components.map((k) => [k.id, k]));
 
+    S.real = await loadRealStats();
+    if (S.real && !S.sortTouched) S.sort = 'real';
     S.rules = await fetch('config/traits.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
     restore();

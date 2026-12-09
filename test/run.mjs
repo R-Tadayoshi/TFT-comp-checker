@@ -360,4 +360,19 @@ ok('stacking-per-attack items stack less on slow attackers', () => {
   assert.ok(computeStats(slow, 1, [ti]).ap < computeStats(fast, 1, [ti]).ap);
 });
 
+{
+  const { context, itemRows, enoughData } = await import('../js/realstats.js');
+  const stats = { units: { Kayle: { n: 100, avg: 4, items: { A: [80, 3.8], B: [10, 3.0], C: [60, 4.5] }, builds: [], byTrait: { Jazz: { n: 50, avg: 4.2, items: { B: [40, 4.0] } }, Rock: { n: 10, avg: 4, items: {} } } } } };
+  ok('real-game stats: comp context, fallback to all games, ranking by how often items are built', () => {
+    assert.equal(context(stats, 'Kayle', 'Jazz').trait, 'Jazz');
+    assert.equal(context(stats, 'Kayle', 'Rock').trait, null); // too few games: falls back to all games
+    const rows = itemRows(context(stats, 'Kayle', null));
+    const order = [...rows].sort((a, b) => b[1].score - a[1].score).map(([k]) => k);
+    assert.deepEqual(order, ['A', 'C', 'B']);
+    assert.ok(rows.get('B').gain > 0 && rows.get('C').gain < 0);
+    assert.ok(enoughData(context(stats, 'Kayle', null)));
+    assert.equal(context(stats, 'Nobody', null), null);
+  });
+}
+
 console.log(`\n${n} checks passed`);
