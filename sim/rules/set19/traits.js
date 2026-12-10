@@ -2,28 +2,8 @@
 // listed in sim/ASSUMPTIONS.md. Traits not in this file are not simulated yet.
 
 import { place, neighbours, distance } from '../../core/grid.js';
-
-// Active tier of each trait for one team: counts unique champions (summons do not count).
-export function activeTraits(data, specs) {
-  const count = new Map();
-  const seen = new Set();
-  for (const s of specs) {
-    if (s.summon) continue;
-    const c = data.champions.find((x) => x.name === s.name);
-    const own = seen.has(s.name) ? [] : (c && c.traits) || [];
-    seen.add(s.name);
-    // Emblems add their trait to the holder (if the holder does not have it already).
-    const extra = (s.extraTraits || []).filter((t) => !((c && c.traits) || []).includes(t));
-    for (const t of [...own, ...extra]) count.set(t, (count.get(t) || 0) + 1);
-  }
-  const active = new Map();
-  for (const t of data.traits) {
-    const k = count.get(t.name) || 0;
-    const tiers = t.tiers.filter((x) => k >= x.min);
-    if (tiers.length) active.set(t.name, { count: k, level: tiers.length, min: tiers[tiers.length - 1].min });
-  }
-  return active;
-}
+import { activeTraits, applyTraitsWith } from '../../core/traits.js';
+export { activeTraits };
 
 // The strongest copy of a unit on its team: most stars, then most items.
 const strongest = (f, u) => f.units.filter((x) => x.team === u.team && x.name === u.name && !x.summon).sort((a, b) => (b.star - a.star) || ((b.itemCount || 0) - (a.itemCount || 0)) || a.id - b.id)[0] === u;
@@ -65,11 +45,12 @@ export const traits = {
   'R&B'(f, u, lvl) {
     f.mod(u, { stat: 'abilityReduction', add: 0.06 }); // soul link (level 2, Mel + Rell) not simulated
   },
-  Pentakill(f, u, lvl) {
-    // GUESS: "execute" = enemies hit below 10% Health die; 1 execution at 3, 3 at 5+. Ghouls and Iron Maiden not simulated.
+  Pentakill(f, u, lvl, { data }) {
+    // Mobalytics: 15% / 30% / 35% AD and AP; the first 2 / 3 / 4 enemies below 10% Health are executed. Ghouls and Iron Maiden are not simulated.
+    if (has(data, u.name, 'Pentakill')) { const v = pick(lvl, [0.15, 0.30, 0.35]); f.mod(u, { stat: 'ad', add: v }); f.mod(u, { stat: 'ap', add: v * 100 }); }
     f.on(u, 'dealDamage', (f, u, tgt) => {
       const st = (f.pentakill ||= {});
-      st[u.team] ??= pick(lvl, [1, 3, 3]);
+      st[u.team] ??= pick(lvl, [2, 3, 4]);
       if (st[u.team] > 0 && tgt.alive && tgt.hp > 0 && tgt.hp < tgt.maxHp * 0.1) { st[u.team]--; f.kill(tgt, u); }
     });
   },
@@ -130,7 +111,7 @@ export const traits = {
   'Ionic Spark'(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Ionic Spark')) return;
     f.addMaxHp(u, pick(lvl, [100, 225, 400, 400]));
-    f.every(u, 5, () => { f.heal(u, u, u.maxHp * 0.02); f.mod(u, { stat: 'as', add: 0.07 }); }); // GUESS: every 5 s
+    f.every(u, 4, () => { f.heal(u, u, u.maxHp * 0.02); f.mod(u, { stat: 'as', add: 0.08 }); }); // Mobalytics: gifts every 4 s, letters 2% Health and 8% Attack Speed
     if (lvl >= 2) { if (u.base.ad >= 40) f.mod(u, { stat: 'ad', add: 0.22 }); else f.mod(u, { stat: 'ap', add: 22 }); }
   },
   Slayer(f, u, lvl, { data }) {
@@ -141,7 +122,11 @@ export const traits = {
     f.every(u, 0.25, () => { const k = 1 + (1 - u.hp / u.maxHp); a.add = as * k; o.add = om * k; }); // GUESS: up to double at 0 Health
   },
   Mariachi(f, u) { u.mariachi = true; },
-  Disco(f, u) { f.every(u, 1, () => f.heal(u, u, u.maxHp * 0.008)); },
+  Disco(f, u) {
+    f.every(u, 1, () => f.heal(u, u, u.maxHp * 0.008));
+    let casts = 0, fever = false; // Disco Fever after 6 casts: +125% Attack Speed (Mobalytics)
+    f.on(u, 'cast', () => { if (++casts >= 6 && !fever) { fever = true; f.mod(u, { stat: 'as', add: 1.25 }); } });
+  },
   Prodigy(f, u, lvl, { data }) { f.mod(u, { stat: 'manaRegen', add: pick(lvl, [2, 3, 5, 6]) * (has(data, u.name, 'Prodigy') ? 2 : 1) }); }, // GUESS: Prodigies get 2x
   'Beat Master'(f, u) { u.beatMaster = true; },
   Renegade(f, u, lvl, { data }) {
@@ -176,12 +161,15 @@ export const traits = {
   },
   // ---- field objects and the last set-specific traits. Hidden numbers are GUESSES, see sim/ASSUMPTIONS.md ----
   'Beach Pop'(f, u, lvl, { data, props }) {
-    if (!has(data, u.name, 'Beach Pop')) return;
-    // Instruments stand on a hex beside allies. Each instrument touching this unit gives it attack speed and Mana regeneration.
-    const touching = (props || []).filter((p) => p.kind === 'instrument').filter((p) => distance(u, place(u.team, p.row, p.col)) === 1).length;
-    if (touching) { f.mod(u, { stat: 'as', add: pick(lvl, [0.15, 0.22, 0.22]) * touching }); f.mod(u, { stat: 'manaRegen', add: pick(lvl, [2, 3, 3]) * touching }); }
-    // Level 3: the ocean breeze (GUESS: every 5 s, heals 4% Health and gives 8 Mana to Beach Pop champions)
-    if (lvl >= 3) f.every(u, 5, () => { f.heal(u, u, u.maxHp * 0.04); f.gainMana(u, 8); });
+    // Mobalytics: allies touching an instrument regenerate 2% Health every 3 s; touching Beach Pop champions also gain
+    // 25% (5 units: 45%) Attack Speed and 5 (8) Mana every 3 s. At 7: every 10 s Beach Pop champions heal 20% Health and gain 30 Mana.
+    const touching = (props || []).some((p) => p.kind === 'instrument' && distance(u, place(u.team, p.row, p.col)) === 1);
+    const bp = has(data, u.name, 'Beach Pop');
+    if (touching) {
+      f.every(u, 3, () => { f.heal(u, u, u.maxHp * 0.02); if (bp) f.gainMana(u, pick(lvl, [5, 8, 8])); });
+      if (bp) f.mod(u, { stat: 'as', add: pick(lvl, [0.25, 0.45, 0.45]) });
+    }
+    if (bp && lvl >= 3) f.every(u, 10, () => { f.heal(u, u, u.maxHp * 0.20); f.gainMana(u, 30); });
   },
   Rock(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Rock')) return;
@@ -202,7 +190,7 @@ export const traits = {
   Country(f, u) {
     if (u.name !== 'Alistar') return;
     const bonus = u.mods.filter((m) => m.stat === 'hp').reduce((a, m) => a + (m.add || 0), 0);
-    if (bonus > 450) f.mod(u, { stat: 'dur', add: 0.15 }); // GUESS: the strongest Alistar is this one
+    if (bonus > 500 && strongest(f, u)) f.mod(u, { stat: 'dur', add: 0.15 });
   },
   Windblessed(f, u) {
     if (u.name !== 'Janna' || !strongest(f, u)) return;
@@ -220,6 +208,63 @@ export const traits = {
     let done = false;
     f.on(u, 'dealDamage', (f, u, tgt) => { if (done) return; done = true; f.mod(tgt, { stat: 'ad', add: -0.08 }); f.mod(u, { stat: 'ad', add: 0.08 }); });
   },
+  // ---- the rest of Set 19. Numbers from Mobalytics (synergies/origins) where it gives them; the rest are labelled GUESS ----
+  Heartsteel(f, u, lvl, { data, active }) {
+    // Each Heartsteel member on the team gives the whole team its bonus; at 7 Heartsteel champions get 120% extra of them. Biases are not modelled.
+    const per = { Sett: ['hp', 75], Kayn: ['ad', 0.07], Ezreal: ['crit', 0.10], "K'Sante": ['armor', 8], Alune: ['ap', 7], Yone: ['omni', 0.05], Aphelios: ['as', 0.06] };
+    const mine = has(data, u.name, 'Heartsteel');
+    const k = mine && lvl >= 4 ? 2.2 : 1;
+    for (const m of f.units.filter((x) => x.team === u.team && !x.summon && per[x.name])) {
+      const [stat, v] = per[m.name];
+      if (stat === 'hp') f.addMaxHp(u, v * k);
+      else if (stat === 'armor') { f.mod(u, { stat: 'armor', add: v * k }); f.mod(u, { stat: 'mr', add: v * k }); }
+      else f.mod(u, { stat, add: v * k });
+    }
+  },
+  Illbeats(f, u, lvl, { data }) {
+    // Mobalytics: 10 / 15 / 18 Decibels (18: the mix is 65% stronger); the team gets 50% of the mix. The stats per Decibel are not published:
+    // GUESS: 1% Damage Amp and 0.6% Durability per Decibel, split evenly.
+    const db = pick(lvl, [10, 15, 18]) * (lvl >= 3 ? 1.65 : 1);
+    const share = has(data, u.name, 'Illbeats') ? 1 : 0.5;
+    f.mod(u, { stat: 'amp', add: 0.005 * db * share }); f.mod(u, { stat: 'dur', add: 0.003 * db * share });
+  },
+  EDM(f, u, lvl, { data }) {
+    if (has(data, u.name, 'EDM')) f.mod(u, { stat: 'amp', add: 0.15 }); // numbers not published. GUESS: +15% damage for EDM abilities
+  },
+  Synthwave(f, u) {
+    if (u.name !== 'Garen') return;
+    f.onHealthBelow(u, 0.35, (f, u) => f.shield(u, u, (u.received || 0) * 0.5, 6)); // at 35% Health: 50% of healing and shielding received
+  },
+  Producer(f, u) {
+    if (u.name !== 'Sona') return;
+    // converts bonus Attack Damage and Attack Speed into Ability Power (rate not published. GUESS: 1% of either = 1 AP)
+    let ap = 0;
+    for (const m of u.mods) if ((m.stat === 'ad' || m.stat === 'as') && m.until === Infinity && m.add > 0) { ap += m.add * 100; m.add = 0; }
+    if (ap) f.mod(u, { stat: 'ap', add: ap });
+  },
+  'True Damage'(f, u, lvl, { data }) {
+    if (!has(data, u.name, 'True Damage')) return;
+    const pct = pick(lvl, [0.18, 0.30]); // A-Side: bonus true damage (Mobalytics). B-Side has no combat effect.
+    f.on(u, 'dealDamage', (f, u, tgt, info) => { if ((info.attack || info.ability) && info.type !== 'true') f.damage(u, tgt, info.amount * pct, 'true', { noAmp: true }); });
+  },
+  'One Monster Band'(f, u) {
+    if (u.name !== 'Baron Nashor') return;
+    let done = false;
+    f.on(u, 'cast', () => { if (done) return; done = true; for (const e of f.enemies(u)) { f.mod(e, { stat: 'ad', add: -0.05 }); f.mod(e, { stat: 'ap', add: -5 }); f.mod(e, { stat: 'as', add: -0.05 }); f.mod(e, { stat: 'crit', add: -0.05 }); f.mod(u, { stat: 'ad', add: 0.05 }); f.mod(u, { stat: 'ap', add: 5 }); f.mod(u, { stat: 'as', add: 0.05 }); f.mod(u, { stat: 'crit', add: 0.05 }); } });
+  },
+  'Record Mogul'(f, u) {
+    // the contracted champion (GUESS: the ally with the most items) gains 5% Damage Amp; its kills give Dr. Mundo 25 permanent Health
+    const holder = f.units.filter((x) => x.team === u.team && !x.summon && x.name !== 'Dr. Mundo').sort((a, b) => (b.itemCount || 0) - (a.itemCount || 0))[0];
+    if (holder !== u) return;
+    f.mod(u, { stat: 'amp', add: 0.05 });
+    f.on(u, 'kill', () => { const m = f.units.find((x) => x.team === u.team && x.name === 'Dr. Mundo' && x.alive); if (m) f.addMaxHp(m, 25); });
+  },
+  'Boy Band'() { /* the clones come from the field objects (see propUnits) */ },
+  'Hype Man'() { /* Hype rewards are not published; no combat effect modelled */ },
+  '8-Bit'() { /* the score prize is outside combat */ },
+  Composer() { /* instruments come from the shop, not the board */ },
+  Indie() { /* after-combat rewards only */ },
+  Freestyle() { /* gold and player Health, outside combat */ },
   Classical(f, u, lvl, { data }) {
     if (has(data, u.name, 'Classical')) f.mod(u, { stat: 'amp', add: pick(lvl, [0.08, 0.20, 0.35]) * 0.75 }); // GUESS: enemies Captivated most of the fight
   },
@@ -288,25 +333,13 @@ function propUnits(data, specs, props, active) {
   return out;
 }
 
-// Install the active traits on a team's specs (adds a hook to each spec). Returns the list of active traits.
-// ctx.level: the player's level (Gu Feng). Defaults to 8.
-export function applyTraits(data, specs, ctx = {}) {
-  const active = activeTraits(data, specs);
+
+// Set 19 specifics run before the traits are installed: K/DA star count and the Manager's spotlight unit.
+function prepare(data, specs, active) {
   if (active.has('K/DA')) active.get('K/DA').stars = specs.filter((s) => has(data, s.name, 'K/DA')).reduce((a, s) => a + (s.star || 1), 0);
   const carry = specs.filter((s) => !s.summon).sort((a, b) => (b.itemCount || 0) - (a.itemCount || 0))[0];
   if (carry && active.has('Manager')) carry.spotlight = true;
-  for (const sp of specs) sp._itemInstall = [...(sp.install || [])];
-  const team = ctx.team ?? 0;
-  const props = ctx.props || defaultProps(data, specs, team);
-  for (const [name, a] of active) {
-    const t = data.traits.find((x) => x.name === name);
-    if (t && t.tiers.length === 1 && t.tiers[0].min === 1) a.unique = true;
-    const fn = traits[name];
-    if (!fn) { a.simulated = false; continue; }
-    a.simulated = true;
-    for (const s of specs) if (!s.summon) s.install = [...(s.install || []), (f, u) => fn(f, u, a.level, { data, active, level: ctx.level || 8, props })];
-  }
-  for (const u of propUnits(data, specs.filter((x) => !x.summon), props, active)) specs.push(u);
-  active.props = props;
-  return active;
 }
+
+// Install the active traits on a team's specs. ctx.level: the player's level (Gu Feng, default 8). ctx.team: 0 or 1. ctx.props: placed field objects.
+export const applyTraits = (data, specs, ctx = {}) => applyTraitsWith({ traits, prepare, defaultProps, propUnits }, data, specs, ctx);

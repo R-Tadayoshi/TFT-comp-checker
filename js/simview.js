@@ -25,9 +25,9 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
   function miniBoard(units, { detail = false } = {}) {
     const at = (r, c) => units.find((u) => (u.row != null ? u.row === r && u.col === c : u.pos === r * COLS + c));
     const cell = (r, c) => {
-      const u = at(r, c); const ch = u ? data0(u.name) : null;
+      const u = at(r, c); const ch = u && u.name ? data0(u.name) : null;
       return h('span', { class: 'mini-hex' + (ch ? ' on' : ''), title: u ? `${u.name} ${'★'.repeat(u.star || 1)}${u.items && u.items.length ? '\n' + u.items.join(', ') : ''}` : '' },
-        ch ? pic(ch.icon, ch.name, 26) : null,
+        ch && !(u && u.prop === 'instrument') ? pic(ch.icon, ch.name, 26) : (u && u.prop ? h('b', { class: 'mini-prop', text: u.prop === 'instrument' ? '♪' : u.prop === 'idol' ? '◆' : 'R' }) : null),
         detail && u ? h('i', { class: 'mini-star', text: '★'.repeat(u.star || 1) }) : null,
         detail && u && u.items.length ? h('i', { class: 'mini-items', text: String(u.items.length) }) : null);
     };
@@ -113,18 +113,25 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
         h('p', { class: 'muted small', text: 'Only weaker units are swapped (never your main damage dealer or 3-star units), items stay in place, at most two changes. A hint, not a guarantee.' })));
     };
 
-    layBtn.onclick = async () => {
+    const runLayout = async (deep) => {
       layBtn.disabled = true; layBtn.textContent = 'Working… 0%';
-      const r = await searchLayout(S.data, team, pool, working(layBtn, 'Working…'), { level: L, props });
+      const r = await searchLayout(S.data, team, pool, working(layBtn, 'Working…'), { level: L, props, deep });
       layBtn.disabled = false; layBtn.textContent = 'Try other positions';
       const gain = Math.round((r.after - r.before) * 100);
-      if (!r.changed || gain < 2) { show(card('Positions', h('p', { class: 'muted small', text: 'No clearly better layout found. Yours holds up.' }))); return; }
+      const again = deep ? null : h('button', { class: 'btn', type: 'button', text: 'Search deeper (about 1 min)', onclick: () => runLayout(true) });
+      if (!r.changed || gain < 2) { show(card('Positions', h('p', { class: 'muted small', text: 'No clearly better layout found. Yours holds up.' }), again)); return; }
+      const shown = [...r.team, ...r.props.map((p) => ({ name: p.kind === 'idol' ? 'Infernal Idol' : p.kind === 'clone' ? 'Rakan' : '', pos: p.row * COLS + p.col, star: 1, items: [], prop: p.kind }))];
       show(card('Better positions',
-        h('p', { class: 'small', text: `About ${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}% win rate. Top row is the front.` }),
-        miniBoard(r.team),
-        h('button', { class: 'btn', type: 'button', text: 'Use this layout', onclick: () => { r.team.forEach((u, i) => { if (S.team[i]) S.team[i].pos = u.pos; }); persist(); render(); show(card('Positions', h('p', { class: 'muted small', text: 'Layout applied to your board.' }))); } }),
-        h('p', { class: 'muted small', text: 'A search over a few dozen layouts, not every one. A hint.' })));
+        h('p', { class: 'small', text: `About ${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}% win rate. Top row is the front.${r.props.length ? ' Field objects can move too (♪ instrument, ◆ idol, R clone).' : ''}` }),
+        miniBoard(shown),
+        h('button', { class: 'btn', type: 'button', text: 'Use this layout', onclick: () => {
+          r.team.forEach((u, i) => { if (S.team[i]) S.team[i].pos = u.pos; });
+          r.props.forEach((p, i) => { if (S.props[i]) S.props[i].pos = p.row * COLS + p.col; });
+          persist(); render(); show(card('Positions', h('p', { class: 'muted small', text: 'Layout applied to your board.' })));
+        } }),
+        h('p', { class: 'muted small', text: `A search over ${deep ? 'about eighty' : 'a few dozen'} layouts, not every one. A hint.` }), again));
     };
+    layBtn.onclick = () => runLayout(false);
 
     effBtn.onclick = async () => {
       effBtn.disabled = true; effBtn.textContent = 'Working… 0%';
@@ -159,7 +166,11 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
     const result = [
       h('div', { class: 'rates' }, rateCard('Average boards', 'players who ended 3rd to 5th', res.mid ?? res.winRate), rateCard('Strong boards', 'players who ended 1st or 2nd', res.top ?? res.winRate)),
       h('div', { class: 'sim-btns' }, sugBtn, layBtn, effBtn),
-      (() => { let miss = []; try { miss = notSimulated(S.data, team, L); } catch { /* optional note */ } return miss.length ? h('p', { class: 'muted small miss', text: 'Traits the simulator does not model yet: ' + miss.join(', ') + '.' }) : null; })()].filter(Boolean);
+      (() => {
+        let n = { missing: [], parsed: [] }; try { n = notSimulated(S.data, team, L); } catch { /* optional note */ }
+        return [n.missing.length ? h('p', { class: 'muted small miss', text: 'Not modelled yet: ' + n.missing.join(', ') + '.' }) : null,
+          n.parsed.length ? h('p', { class: 'muted small miss', text: 'Only roughly modelled (read from their text): ' + n.parsed.join(', ') + '.' }) : null];
+      })()].flat().filter(Boolean);
 
     const whyBox = h('div', { class: 'why' }, skel('k-why'));
     const fillWhy = (dx) => {

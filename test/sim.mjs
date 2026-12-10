@@ -183,4 +183,22 @@ ok('the Infernal Idol and Rakan clones join the fight as extra units', () => {
   f.run();
 });
 
+console.log('other sets');
+{
+  const { rulesFor, hasOwnRules } = await import('../sim/rules/index.js');
+  ok('rulesFor: Set 19 has its own rules, any other set gets the generic ones', () => {
+    assert.ok(hasOwnRules(19)); assert.ok(!hasOwnRules(20));
+    assert.equal(rulesFor(19), set19); assert.equal(rulesFor(20).set, 0);
+  });
+  ok('generic rules run a full fight and read simple trait bonuses from the text', () => {
+    const g = rulesFor(20);
+    const mkTeam = () => ['Yorick', 'Swain', 'Kayle', 'Mel'].map((x, i) => unitSpec(data, g, { name: x, star: 2, items: [], row: i < 2 ? 0 : 3, col: i }));
+    const t = mkTeam();
+    const act = g.applyTraits(data, t, { team: 0 });
+    assert.ok([...act.values()].some((a) => a.simulated === 'parsed'), 'some trait is parsed from text');
+    const r = simulate(() => [mkTeam(), mkTeam()], { runs: 6, seed: 3 });
+    assert.ok(r.winRate >= 0 && r.winRate <= 1 && r.units.length === 8);
+  });
+}
+
 console.log(`\n${n} simulator checks passed`);

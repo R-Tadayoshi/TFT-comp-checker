@@ -43,11 +43,18 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Pentakill | "execute" = enemies below 10% Health die when hit; 1 execution at 3, 3 at 5+; ghouls and Iron Maiden not simulated |
 | Jazz | every active non-unique trait counts |
 | R&B | only the 6% ability damage reduction; the Mel/Rell soul link is not simulated |
-| Beach Pop | instruments are field objects on a hex (1 at 3 units, 2 at 5+); each instrument touching a Beach Pop unit gives it +15% (22% from 5) attack speed and +2 (3) Mana regeneration; level 3 breeze every 5 s: 4% Health and 8 Mana. The instrument's own effect on other allies is not stated in the data, so it is not simulated |
-| Rock | the Infernal Idol is a unit with 300 + 200 Health per Rock star level, 40 armor and magic resist, no attack; at level 2 it heals for 10% of Rock damage; at level 4 every 3 s two bolts repeat 18% of Rock damage. Its cast blast (level 3) is not simulated |
+| Beach Pop | numbers from Mobalytics: instruments are field objects (1 at 3 units, 2 at 5+); allies touching one regenerate 2% Health every 3 s; touching Beach Pop champions also gain 25% (5 units: 45%) Attack Speed and 5 (8) Mana every 3 s; at 7 every 10 s Beach Pop champions heal 20% Health and gain 30 Mana |
+| Pentakill | Mobalytics: 15 / 30 / 35% AD and AP for Pentakills; the first 2 / 3 / 4 enemies below 10% Health are executed (ghouls and Iron Maiden not simulated) |
+| Rock | the Infernal Idol is a unit with 300 + 200 Health per Rock star level (GUESS), 40 armor and magic resist, no attack; at level 2 it heals for 10% of Rock damage; at level 4 every 3 s two bolts repeat 18% of Rock damage. Its cast blast (level 3) is not simulated |
 | Boy Band | 2 Rakan clones with 50% Health, 30% damage, the same items and ability |
-| Emo, Country, Windblessed, Melodic Heart, Goth | simulated from their text; Windblessed hits the 3 columns ahead of Janna, Melodic Heart's Mist is 2 hexes around Gwen |
-| Heartsteel, Illbeats, EDM, Synthwave, Producer, 8-Bit, True Damage, Composer, Hype Man, One Monster Band, Freestyle, Record Mogul, Indie | not simulated yet |
+| Heartsteel | member bonuses from Mobalytics (Sett 75 Health, Kayn 7% AD, Ezreal 10% Crit, K'Sante 8 Armor/MR, Alune 7% AP, Yone 5% Omnivamp, Aphelios 6% Attack Speed) given to the team for every member fielded; 120% extra for Heartsteels at 7. Biases not modelled |
+| Illbeats | 10 / 15 / 18 Decibels (18: 65% stronger), team gets 50% of the mix (Mobalytics). Stat per Decibel is not published: GUESS 0.5% Damage Amp and 0.3% Durability each |
+| True Damage | A-Side only: 18% / 30% of ability and attack damage dealt again as true damage |
+| Synthwave | at 35% Health a 6 s shield of 50% of healing and shielding received |
+| One Monster Band | Baron Nashor unstoppable; first cast steals 5% AD, AP, Attack Speed, Crit Chance from every enemy |
+| Disco, Ionic Spark, Country, Emo, Windblessed, Melodic Heart, Goth | numbers from Mobalytics (Disco Fever after 6 casts +125% AS; Ionic Spark gifts every 4 s; Country needs 500 bonus Health) |
+| EDM, Producer, Record Mogul | numbers not published. GUESS: EDM +15% damage, Producer turns 1% AD or AS into 1 AP, Record Mogul's contract goes to the ally with the most items |
+| 8-Bit, Hype Man, Composer, Indie, Freestyle | no combat effect modelled (prizes, gold, shop) |
 
 Field objects (instruments, the idol, clones): the player places them on the board (the site gives defaults), opponent boards get default places.
 
@@ -71,3 +78,9 @@ board vs generic enemy) and compares the ranking with real high-elo item popular
 top-6 overlap 1.3 of 6 (Kayle 3/6, Zeri 1/6, Seraphine 4/6, Alune 4/6; most tanks and carries with conditional items near 0).
 Decision: simulated item advice is NOT shown on the site. It would disagree with real games more often than it helps.
 Revisit when the simulator beats the board-value baseline in sim/validate/lobbies.mjs.
+
+## Other sets
+`sim/rules/index.js` picks the rules by set number. A set with no rules folder runs the generic rules: stats and items from the data,
+units by the role template (tier C), and traits whose tier text holds simple stat bonuses ("12% AP", "40 Armor") applied from that text
+(the panel lists them as "roughly modelled"). To support a new set properly, copy `sim/rules/set19/`, register it in `sim/rules/index.js`,
+and replace the scripts and trait rules as numbers become known. Tests: `node test/sim.mjs`.

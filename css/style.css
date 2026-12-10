@@ -425,3 +425,4 @@ input[type='search']::placeholder { color: var(--dim); }
 .hcell.propcell .prop-instrument b{color:#6fb7ff}.hcell.propcell .prop-idol b{color:#e8946a}.hcell.propcell .prop-clone b{color:var(--wisp)}
 .hcell.propcell .hin{background:#1b2a3a}.hcell.propcell.held .hring{background:var(--warn)}
 .prop-hint{margin:8px 0 0;color:var(--stone)}
+.mini-prop{font-size:1rem;color:#6fb7ff;line-height:1}

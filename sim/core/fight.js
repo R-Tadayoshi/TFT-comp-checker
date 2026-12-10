@@ -177,6 +177,7 @@ export class Fight {
     const real = Math.min(h, tgt.maxHp - tgt.hp);
     tgt.hp += real;
     src.healed += real;
+    tgt.received = (tgt.received || 0) + real; // healing taken (Synthwave)
     return real;
   }
 
@@ -185,6 +186,7 @@ export class Fight {
     if (!tgt.alive) return;
     const a = amount * (1 + this.stat(tgt, 'healAmp'));
     tgt.shields.push({ amount: a, until: this.time + seconds, decay: decay ? a / seconds : 0 });
+    tgt.received = (tgt.received || 0) + a; // shielding taken (Synthwave)
   }
 
   gainMana(u, amount) {

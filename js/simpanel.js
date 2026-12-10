@@ -2,10 +2,11 @@
 // Pure combat only (unit stats, abilities, items, the traits the simulator knows). No augments, no player decisions.
 import { unitSpec } from '../sim/core/build.js';
 import { simulate } from '../sim/core/harness.js';
-import set19 from '../sim/rules/set19/index.js';
+import { rulesFor } from '../sim/rules/index.js';
 import { COLS } from './board.js';
 
-export { propLimits, defaultProps } from '../sim/rules/set19/traits.js';
+export const propLimits = (data, specs) => rulesFor(data.meta.set).propLimits(data, specs);
+export const defaultProps = (data, specs, team) => rulesFor(data.meta.set).defaultProps(data, specs, team);
 
 export async function loadBoards(url = 'data/boards.json') {
   try { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? (await r.json()).boards : null; } catch { return null; }
@@ -15,8 +16,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // team: [{ name, star, items: [names], pos }]  (pos = site board position, row 0 is the front)
 function mine(data, team, level, boost = null, props = undefined) {
-  const specs = team.map((u) => ({ ...unitSpec(data, set19, { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }), extraTraits: [] }));
-  set19.applyTraits(data, specs, { level, team: 0, props });
+  const specs = team.map((u) => ({ ...unitSpec(data, rulesFor(data.meta.set), { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }), extraTraits: [] }));
+  rulesFor(data.meta.set).applyTraits(data, specs, { level, team: 0, props });
   if (boost) for (const sp of specs) { if (boost.hp) sp.mods.push({ stat: 'hp', mult: boost.hp, source: 'test' }); if (boost.amp) sp.mods.push({ stat: 'amp', add: boost.amp, source: 'test' }); }
   return specs;
 }
@@ -33,8 +34,8 @@ function trimItems(board, budget) {
 // Real games do not record where units stood, so each opponent layout is a guess (tanks in front, the rest behind).
 // Every board is fought in both orientations (as guessed and mirrored left to right) so no result hangs on one guess.
 function theirs(data, board, budget, flip = false) {
-  const specs = trimItems(board, budget).map((u) => ({ ...unitSpec(data, set19, flip ? { ...u, col: COLS - 1 - (u.col ?? 3) } : u), extraTraits: u.extraTraits || [] }));
-  set19.applyTraits(data, specs, { level: board.level || 9, team: 1 });
+  const specs = trimItems(board, budget).map((u) => ({ ...unitSpec(data, rulesFor(data.meta.set), flip ? { ...u, col: COLS - 1 - (u.col ?? 3) } : u), extraTraits: u.extraTraits || [] }));
+  rulesFor(data.meta.set).applyTraits(data, specs, { level: board.level || 9, team: 1 });
   return specs;
 }
 
@@ -42,9 +43,10 @@ const isProp = (name) => name === 'Infernal Idol' || /clone$/.test(name);
 
 // Active traits on this board that the simulator does not model, so the player knows what is missing.
 export function notSimulated(data, team, level) {
-  const specs = team.map((u) => unitSpec(data, set19, { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }));
-  const active = set19.applyTraits(data, specs, { level, team: 0 });
-  return [...active].filter(([, a]) => a.simulated === false).map(([name]) => name);
+  const specs = team.map((u) => unitSpec(data, rulesFor(data.meta.set), { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }));
+  const active = rulesFor(data.meta.set).applyTraits(data, specs, { level, team: 0 });
+  const names = (v) => [...active].filter(([, a]) => a.simulated === v).map(([name]) => name);
+  return { missing: names(false), parsed: names('parsed') };
 }
 
 // Fights `team` against every board. Returns win rate, per-board results and damage per unit.
@@ -95,33 +97,33 @@ export async function itemEffects(data, team, boards, onProgress, opts) {
   return { base, effects: out.sort((a, b) => b.gain - a.gain) };
 }
 
-// Looks for a better layout for the same units: swaps and moves, keeping a change only when it clearly helps.
-// Every try uses the same fights (same seeds), so a difference comes from the layout, not from luck.
-export async function searchLayout(data, team, boards, onProgress, { tries = 28, runs = 1, level = 9, props } = {}) {
-  const score = (t) => fightAll(data, t, boards, { runs, level, props }).winRate;
-  const blocked = new Set((props || []).map((p) => p.row * 7 + p.col));
-  let best = team.map((u) => ({ ...u })), bestScore = score(best);
+// Looks for a better layout for the same units and field objects: swaps, moves and object moves, keeping a change only when it
+// clearly helps. Every try uses the same fights (same seeds), so a difference comes from the layout, not from luck.
+// deep = more tries and more fights per try.
+export async function searchLayout(data, team, boards, onProgress, { deep = false, level = 9, props = [] } = {}) {
+  const tries = deep ? 80 : 28, runs = 1, margin = deep ? 0.01 : 0.015;
+  const score = (t, pr) => fightAll(data, t, boards, { runs, level, props: pr }).winRate;
+  let best = team.map((u) => ({ ...u })), bestProps = props.map((p) => ({ ...p }));
+  let bestScore = score(best, bestProps);
   const start = bestScore;
   let seed = 12345;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
   for (let k = 0; k < tries; k++) {
-    const t = best.map((u) => ({ ...u }));
-    const i = Math.floor(rnd() * t.length);
-    if (rnd() < 0.5 && t.length > 1) {
-      let j = Math.floor(rnd() * t.length); if (j === i) j = (j + 1) % t.length;
-      [t[i].pos, t[j].pos] = [t[j].pos, t[i].pos];
-    } else {
-      const taken = new Set([...t.map((u) => u.pos), ...blocked]);
-      const free = []; for (let p = 0; p < 28; p++) if (!taken.has(p)) free.push(p);
-      if (!free.length) continue;
-      t[i].pos = free[Math.floor(rnd() * free.length)];
-    }
-    const sc = score(t);
-    if (sc > bestScore + 0.015) { best = t; bestScore = sc; }
-    if (onProgress) onProgress((k + 1) / tries);
+    const t = best.map((u) => ({ ...u })), pr = bestProps.map((p) => ({ ...p }));
+    const taken = new Set([...t.map((u) => u.pos), ...pr.map((p) => p.row * 7 + p.col)]);
+    const free = []; for (let p = 0; p < 28; p++) if (!taken.has(p)) free.push(p);
+    const roll = rnd();
+    if (roll < 0.15 && pr.length && free.length) { const i = Math.floor(rnd() * pr.length), pos = free[Math.floor(rnd() * free.length)]; pr[i].row = Math.floor(pos / 7); pr[i].col = pos % 7; }
+    else if (roll < 0.6 && t.length > 1) { const i = Math.floor(rnd() * t.length); let j = Math.floor(rnd() * t.length); if (j === i) j = (j + 1) % t.length; [t[i].pos, t[j].pos] = [t[j].pos, t[i].pos]; }
+    else if (free.length) { t[Math.floor(rnd() * t.length)].pos = free[Math.floor(rnd() * free.length)]; }
+    else continue;
+    const sc = score(t, pr);
+    if (sc > bestScore + margin) { best = t; bestProps = pr; bestScore = sc; }
+    if (onProgress && k % 2 === 0) onProgress((k + 1) / tries);
     await tick();
   }
-  return { team: best, before: start, after: bestScore, changed: best.some((u, i) => u.pos !== team[i].pos) };
+  const moved = best.some((u, i) => u.pos !== team[i].pos) || bestProps.some((p, i) => p.row !== props[i].row || p.col !== props[i].col);
+  return { team: best, props: bestProps, before: start, after: bestScore, changed: moved };
 }
 
 // Why does this board win or lose? Runs the same fights with every unit tankier (+10% to +50% health), then again with
