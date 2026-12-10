@@ -5,6 +5,8 @@ import { simulate } from '../sim/core/harness.js';
 import set19 from '../sim/rules/set19/index.js';
 import { COLS } from './board.js';
 
+export { propLimits, defaultProps } from '../sim/rules/set19/traits.js';
+
 export async function loadBoards(url = 'data/boards.json') {
   try { const r = await fetch(url, { cache: 'no-cache' }); return r.ok ? (await r.json()).boards : null; } catch { return null; }
 }
@@ -12,9 +14,9 @@ export async function loadBoards(url = 'data/boards.json') {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // team: [{ name, star, items: [names], pos }]  (pos = site board position, row 0 is the front)
-function mine(data, team, level, boost = null) {
+function mine(data, team, level, boost = null, props = undefined) {
   const specs = team.map((u) => ({ ...unitSpec(data, set19, { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }), extraTraits: [] }));
-  set19.applyTraits(data, specs, { level });
+  set19.applyTraits(data, specs, { level, team: 0, props });
   if (boost) for (const sp of specs) { if (boost.hp) sp.mods.push({ stat: 'hp', mult: boost.hp, source: 'test' }); if (boost.amp) sp.mods.push({ stat: 'amp', add: boost.amp, source: 'test' }); }
   return specs;
 }
@@ -32,12 +34,21 @@ function trimItems(board, budget) {
 // Every board is fought in both orientations (as guessed and mirrored left to right) so no result hangs on one guess.
 function theirs(data, board, budget, flip = false) {
   const specs = trimItems(board, budget).map((u) => ({ ...unitSpec(data, set19, flip ? { ...u, col: COLS - 1 - (u.col ?? 3) } : u), extraTraits: u.extraTraits || [] }));
-  set19.applyTraits(data, specs, { level: board.level || 9 });
+  set19.applyTraits(data, specs, { level: board.level || 9, team: 1 });
   return specs;
 }
 
+const isProp = (name) => name === 'Infernal Idol' || /clone$/.test(name);
+
+// Active traits on this board that the simulator does not model, so the player knows what is missing.
+export function notSimulated(data, team, level) {
+  const specs = team.map((u) => unitSpec(data, set19, { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }));
+  const active = set19.applyTraits(data, specs, { level, team: 0 });
+  return [...active].filter(([, a]) => a.simulated === false).map(([name]) => name);
+}
+
 // Fights `team` against every board. Returns win rate, per-board results and damage per unit.
-export function fightAll(data, team, boards, { runs = 3, level = 9, boost = null } = {}) {
+export function fightAll(data, team, boards, { runs = 3, level = 9, boost = null, props = undefined } = {}) {
   const enemy = { physical: 0, magic: 0, true: 0 }; let fights = 0;
   const rows = [];
   const budget = Math.max(level >= 7 ? 3 : 0, team.reduce((s, u) => s + u.items.length, 0));
@@ -47,7 +58,7 @@ export function fightAll(data, team, boards, { runs = 3, level = 9, boost = null
   boards.forEach((b, i) => {
     let w = 0, n = 0;
     for (const flip of [false, true]) {
-      const r = simulate(() => [mine(data, team, level, boost), theirs(data, b, budget, flip)], { runs, seed: 100 + i * 17 + (flip ? 7 : 0) });
+      const r = simulate(() => [mine(data, team, level, boost, props), theirs(data, b, budget, flip)], { runs, seed: 100 + i * 17 + (flip ? 7 : 0) });
       w += r.winRate * r.runs; n += r.runs;
       for (const u of r.units.filter((x) => x.team === 1)) for (const k of Object.keys(enemy)) enemy[k] += u.byType[k] * r.runs;
       fights += r.runs;
@@ -86,8 +97,9 @@ export async function itemEffects(data, team, boards, onProgress, opts) {
 
 // Looks for a better layout for the same units: swaps and moves, keeping a change only when it clearly helps.
 // Every try uses the same fights (same seeds), so a difference comes from the layout, not from luck.
-export async function searchLayout(data, team, boards, onProgress, { tries = 28, runs = 1, level = 9 } = {}) {
-  const score = (t) => fightAll(data, t, boards, { runs, level }).winRate;
+export async function searchLayout(data, team, boards, onProgress, { tries = 28, runs = 1, level = 9, props } = {}) {
+  const score = (t) => fightAll(data, t, boards, { runs, level, props }).winRate;
+  const blocked = new Set((props || []).map((p) => p.row * 7 + p.col));
   let best = team.map((u) => ({ ...u })), bestScore = score(best);
   const start = bestScore;
   let seed = 12345;
@@ -99,7 +111,7 @@ export async function searchLayout(data, team, boards, onProgress, { tries = 28,
       let j = Math.floor(rnd() * t.length); if (j === i) j = (j + 1) % t.length;
       [t[i].pos, t[j].pos] = [t[j].pos, t[i].pos];
     } else {
-      const taken = new Set(t.map((u) => u.pos));
+      const taken = new Set([...t.map((u) => u.pos), ...blocked]);
       const free = []; for (let p = 0; p < 28; p++) if (!taken.has(p)) free.push(p);
       if (!free.length) continue;
       t[i].pos = free[Math.floor(rnd() * free.length)];
@@ -115,17 +127,17 @@ export async function searchLayout(data, team, boards, onProgress, { tries = 28,
 // Why does this board win or lose? Runs the same fights with every unit tankier (+10% to +50% health), then again with
 // more damage, and reads the result together with how the fights went. Quick = fewer fights, deep = many more.
 // A gain counts as real only when it is bigger than what luck alone can move (95% range of the fights played).
-export async function diagnose(data, team, boards, res, { level = 9, deep = false, onProgress } = {}) {
+export async function diagnose(data, team, boards, res, { level = 9, deep = false, onProgress, props } = {}) {
   const steps = deep ? [0.1, 0.2, 0.3, 0.4, 0.5] : [0.1, 0.3, 0.5];
   const runs = deep ? 5 : 1;
-  const base = fightAll(data, team, boards, { runs, level }).winRate;
+  const base = fightAll(data, team, boards, { runs, level, props }).winRate;
   const fightsPlayed = boards.length * runs * 2;
   const noise = 1.96 * Math.sqrt((2 * 0.25) / fightsPlayed);
   const sweep = [];
   let k = 0;
   for (const b of steps) {
-    const hp = fightAll(data, team, boards, { runs, level, boost: { hp: b } }).winRate - base; await tick();
-    const dmg = fightAll(data, team, boards, { runs, level, boost: { amp: b } }).winRate - base; await tick();
+    const hp = fightAll(data, team, boards, { runs, level, props, boost: { hp: b } }).winRate - base; await tick();
+    const dmg = fightAll(data, team, boards, { runs, level, props, boost: { amp: b } }).winRate - base; await tick();
     sweep.push({ boost: b, hp, dmg });
     if (onProgress) onProgress(++k / steps.length);
   }
@@ -133,9 +145,9 @@ export async function diagnose(data, team, boards, res, { level = 9, deep = fals
   const hp = at.hp, dmg = at.dmg;
   const pts = (v) => Math.round(v * 100);
   const out = [];
-  const units = [...res.units].sort((a, b) => b.dealt - a.dealt);
+  const units = [...res.units].filter((u) => !isProp(u.name)).sort((a, b) => b.dealt - a.dealt);
   const carry = units[0];
-  const soak = [...res.units].sort((a, b) => b.taken - a.taken)[0];
+  const soak = [...res.units].filter((u) => !isProp(u.name)).sort((a, b) => b.taken - a.taken)[0];
   const total = res.units.reduce((s, u) => s + u.dealt, 0) || 1;
   const E = (res.enemy.physical + res.enemy.magic + res.enemy.true) || 1;
 
@@ -166,8 +178,8 @@ export async function suggestChanges(data, team, boards, res, onProgress, { leve
   for (const t of team) for (const tr of (champ.get(t.name)?.traits || [])) tally.set(tr, (tally.get(tr) || 0) + 1);
   const overlap = (c) => c.traits.reduce((s, tr) => s + (tally.get(tr) || 0), 0);
   const starCap = (c) => (c.cost <= 2 ? 3 : c.cost <= 4 ? 2 : 1);
-  const carry = [...res.units].sort((a, b) => b.dealt - a.dealt)[0]?.name;
-  const weak = [...res.units].filter((u) => u.name !== carry && (team.find((t) => t.name === u.name)?.star || 1) < 3)
+  const carry = [...res.units].filter((u) => !isProp(u.name)).sort((a, b) => b.dealt - a.dealt)[0]?.name;
+  const weak = [...res.units].filter((u) => !isProp(u.name) && u.name !== carry && (team.find((t) => t.name === u.name)?.star || 1) < 3)
     .sort((a, b) => (a.dealt + a.taken * 0.5) - (b.dealt + b.taken * 0.5)).slice(0, 3).map((u) => u.name);
   const cands = data.champions.filter((c) => !have.has(c.name) && c.cost <= 4 && overlap(c) > 0).sort((a, b) => overlap(b) - overlap(a) || b.cost - a.cost).slice(0, 18);
   const screen = boards.filter((_, i) => i % 2 === 0);

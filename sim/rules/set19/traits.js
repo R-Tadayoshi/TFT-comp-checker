@@ -1,6 +1,8 @@
 // Set 19 trait effects. Text from METAsrc 19.1. Values shown as ◆ in the source (hidden numbers) are GUESSES,
 // listed in sim/ASSUMPTIONS.md. Traits not in this file are not simulated yet.
 
+import { place, neighbours, distance } from '../../core/grid.js';
+
 // Active tier of each trait for one team: counts unique champions (summons do not count).
 export function activeTraits(data, specs) {
   const count = new Map();
@@ -23,6 +25,8 @@ export function activeTraits(data, specs) {
   return active;
 }
 
+// The strongest copy of a unit on its team: most stars, then most items.
+const strongest = (f, u) => f.units.filter((x) => x.team === u.team && x.name === u.name && !x.summon).sort((a, b) => (b.star - a.star) || ((b.itemCount || 0) - (a.itemCount || 0)) || a.id - b.id)[0] === u;
 const has = (data, name, trait) => ((data.champions.find((x) => x.name === name) || {}).traits || []).includes(trait);
 const pick = (lvl, list) => list[Math.min(list.length, lvl) - 1];
 
@@ -170,10 +174,119 @@ export const traits = {
       u.bouncing = false;
     });
   },
+  // ---- field objects and the last set-specific traits. Hidden numbers are GUESSES, see sim/ASSUMPTIONS.md ----
+  'Beach Pop'(f, u, lvl, { data, props }) {
+    if (!has(data, u.name, 'Beach Pop')) return;
+    // Instruments stand on a hex beside allies. Each instrument touching this unit gives it attack speed and Mana regeneration.
+    const touching = (props || []).filter((p) => p.kind === 'instrument').filter((p) => distance(u, place(u.team, p.row, p.col)) === 1).length;
+    if (touching) { f.mod(u, { stat: 'as', add: pick(lvl, [0.15, 0.22, 0.22]) * touching }); f.mod(u, { stat: 'manaRegen', add: pick(lvl, [2, 3, 3]) * touching }); }
+    // Level 3: the ocean breeze (GUESS: every 5 s, heals 4% Health and gives 8 Mana to Beach Pop champions)
+    if (lvl >= 3) f.every(u, 5, () => { f.heal(u, u, u.maxHp * 0.04); f.gainMana(u, 8); });
+  },
+  Rock(f, u, lvl, { data }) {
+    if (!has(data, u.name, 'Rock')) return;
+    // The Infernal Idol heals for 10% of Rock damage (level 2) and fires bolts that repeat 18% of it (level 4).
+    f.on(u, 'dealDamage', (f, u, tgt, info) => {
+      const st = (f.rock ||= {});
+      st[u.team] = (st[u.team] || 0) + info.amount;
+      const idol = (f.idol || {})[u.team];
+      if (lvl >= 2 && idol && idol.alive) f.heal(idol, idol, info.amount * 0.1);
+    });
+  },
+  Emo(f, u, lvl) {
+    if (u.name !== 'Amumu') return;
+    if (f.allies(u, false).some((a) => f.dist(u, a) === 1)) return; // needs no adjacent allies at the start
+    const v = [25, 40, 55][Math.min(3, u.star || 1) - 1];
+    f.mod(u, { stat: 'armor', add: v }); f.mod(u, { stat: 'mr', add: v });
+  },
+  Country(f, u) {
+    if (u.name !== 'Alistar') return;
+    const bonus = u.mods.filter((m) => m.stat === 'hp').reduce((a, m) => a + (m.add || 0), 0);
+    if (bonus > 450) f.mod(u, { stat: 'dur', add: 0.15 }); // GUESS: the strongest Alistar is this one
+  },
+  Windblessed(f, u) {
+    if (u.name !== 'Janna' || !strongest(f, u)) return;
+    const secs = [1.25, 1.75, 99][Math.min(3, u.star || 1) - 1];
+    f.on(u, 'combatStart', () => { for (const e of f.enemies(u)) if (Math.abs(e.c - u.c) <= 1) f.status(e, 'stun', secs); }); // GUESS: the tornado hits the 3 columns ahead
+  },
+  'Melodic Heart'(f, u) {
+    if (u.name === 'Gwen' && strongest(f, u)) f.status(u, 'untargetable', 12);
+    // GUESS: allies within 2 hexes of Gwen's start hex gain 10% Durability for the 12 s
+    const gwen = f.units.find((x) => x.team === u.team && x.name === 'Gwen');
+    if (gwen && f.dist(u, gwen) <= 2) f.mod(u, { stat: 'dur', add: 0.10, until: f.time + 12 });
+  },
+  Goth(f, u) {
+    if (u.name !== 'Zeri' || !strongest(f, u)) return;
+    let done = false;
+    f.on(u, 'dealDamage', (f, u, tgt) => { if (done) return; done = true; f.mod(tgt, { stat: 'ad', add: -0.08 }); f.mod(u, { stat: 'ad', add: 0.08 }); });
+  },
   Classical(f, u, lvl, { data }) {
     if (has(data, u.name, 'Classical')) f.mod(u, { stat: 'amp', add: pick(lvl, [0.08, 0.20, 0.35]) * 0.75 }); // GUESS: enemies Captivated most of the fight
   },
 };
+
+// How many placeable field objects a team's active traits give: instruments (Beach Pop), the Infernal Idol (Rock) and Rakan's clones (Boy Band).
+export function propLimits(data, specs) {
+  const active = activeTraits(data, specs);
+  const out = { instrument: 0, idol: 0, clone: 0 };
+  if (active.has('Beach Pop')) out.instrument = active.get('Beach Pop').level >= 2 ? 2 : 1;
+  if (active.has('Rock')) out.idol = 1;
+  if (active.has('Boy Band') && specs.some((s) => s.name === 'Rakan' && !s.summon)) out.clone = 2;
+  return out;
+}
+
+// Default places for those objects when the player has not chosen: instruments touch as many Beach Pop units as possible,
+// the idol goes in the front, clones beside Rakan. `team` is 0 or 1 (it decides how board hexes map onto the fight grid).
+export function defaultProps(data, specs, team = 0) {
+  const lim = propLimits(data, specs);
+  const taken = new Set(specs.filter((s) => !s.summon).map((s) => `${s.row},${s.col}`));
+  const free = () => { const out = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) if (!taken.has(`${r},${c}`)) out.push({ row: r, col: c }); return out; };
+  const out = [];
+  const put = (kind, spot) => { taken.add(`${spot.row},${spot.col}`); out.push({ kind, row: spot.row, col: spot.col }); };
+  const bp = specs.filter((s) => !s.summon && has(data, s.name, 'Beach Pop')).map((s) => place(team, s.row ?? 0, s.col ?? 3));
+  for (let i = 0; i < lim.instrument; i++) {
+    const best = free().map((h) => ({ h, n: bp.filter((u) => distance(u, place(team, h.row, h.col)) === 1).length })).sort((a, b) => b.n - a.n || a.h.row - b.h.row)[0];
+    if (best) put('instrument', best.h);
+  }
+  if (lim.idol) { const best = free().filter((h) => h.row <= 1).sort((a, b) => Math.abs(a.col - 3) - Math.abs(b.col - 3) || a.row - b.row)[0]; if (best) put('idol', best); }
+  if (lim.clone) {
+    const rk = specs.find((s) => s.name === 'Rakan' && !s.summon);
+    const at = place(team, rk.row ?? 0, rk.col ?? 3);
+    for (let i = 0; i < lim.clone; i++) { const best = free().sort((a, b) => distance(at, place(team, a.row, a.col)) - distance(at, place(team, b.row, b.col)))[0]; if (best) put('clone', best); }
+  }
+  return out;
+}
+
+// Extra units from the field objects: the Infernal Idol and Rakan's clones (50% Health, 30% damage, same items).
+function propUnits(data, specs, props, active) {
+  const out = [];
+  const rock = active.get('Rock');
+  const idol = props.find((p) => p.kind === 'idol');
+  if (rock && idol) {
+    const stars = specs.filter((s) => !s.summon && has(data, s.name, 'Rock')).reduce((a, s) => a + (s.star || 1), 0);
+    out.push({
+      name: 'Infernal Idol', star: 1, summon: true, row: idol.row, col: idol.col, role: 'summon', itemCount: 0, mods: [],
+      base: { hp: 300 + 200 * stars, ad: 0, as: 0.01, armor: 40, mr: 40, crit: 0, critMult: 1.4, mana: 0, startMana: 0, range: 1 }, // GUESS: Health grows with Rock star levels
+      install: [(f, u) => {
+        (f.idol ||= {})[u.team] = u;
+        if (rock.level >= 4) f.every(u, 3, () => {
+          const share = ((f.rock || {})[u.team] || 0) * 0.18;
+          f.rock = { ...(f.rock || {}), [u.team]: 0 };
+          const near = f.enemies(u).sort((a, b) => f.dist(u, a) - f.dist(u, b)).slice(0, 2);
+          for (const e of near) f.damage(u, e, share / Math.max(1, near.length) * 2, 'magic', { noAmp: true });
+        });
+      }],
+    });
+  }
+  const rakan = specs.find((s) => s.name === 'Rakan' && !s.summon);
+  if (active.has('Boy Band') && rakan) {
+    for (const p of props.filter((x) => x.kind === 'clone')) {
+      out.push({ ...rakan, name: 'Rakan clone', summon: true, row: p.row, col: p.col, r: undefined, c: undefined,
+        base: { ...rakan.base, hp: rakan.base.hp * 0.5 }, mods: [...rakan.mods, { stat: 'amp', add: -0.7, mult: 0, until: Infinity }], install: rakan._itemInstall || [] });
+    }
+  }
+  return out;
+}
 
 // Install the active traits on a team's specs (adds a hook to each spec). Returns the list of active traits.
 // ctx.level: the player's level (Gu Feng). Defaults to 8.
@@ -182,13 +295,18 @@ export function applyTraits(data, specs, ctx = {}) {
   if (active.has('K/DA')) active.get('K/DA').stars = specs.filter((s) => has(data, s.name, 'K/DA')).reduce((a, s) => a + (s.star || 1), 0);
   const carry = specs.filter((s) => !s.summon).sort((a, b) => (b.itemCount || 0) - (a.itemCount || 0))[0];
   if (carry && active.has('Manager')) carry.spotlight = true;
+  for (const sp of specs) sp._itemInstall = [...(sp.install || [])];
+  const team = ctx.team ?? 0;
+  const props = ctx.props || defaultProps(data, specs, team);
   for (const [name, a] of active) {
     const t = data.traits.find((x) => x.name === name);
     if (t && t.tiers.length === 1 && t.tiers[0].min === 1) a.unique = true;
     const fn = traits[name];
     if (!fn) { a.simulated = false; continue; }
     a.simulated = true;
-    for (const s of specs) if (!s.summon) s.install = [...(s.install || []), (f, u) => fn(f, u, a.level, { data, active, level: ctx.level || 8 })];
+    for (const s of specs) if (!s.summon) s.install = [...(s.install || []), (f, u) => fn(f, u, a.level, { data, active, level: ctx.level || 8, props })];
   }
+  for (const u of propUnits(data, specs.filter((x) => !x.summon), props, active)) specs.push(u);
+  active.props = props;
   return active;
 }

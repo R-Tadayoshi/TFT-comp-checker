@@ -416,3 +416,12 @@ input[type='search']::placeholder { color: var(--dim); }
 .mini-star{position:absolute;bottom:-1px;left:0;right:0;text-align:center;font-style:normal;font-size:7px;line-height:1;color:#f5c542;text-shadow:0 0 2px #000}
 .mini-items{position:absolute;top:-2px;right:-2px;font-style:normal;font-size:9px;line-height:1;background:var(--wisp);color:#0e0f12;border-radius:6px;padding:1px 3px;font-weight:700}
 @media (max-width:560px){.rates{grid-template-columns:1fr}.why-list li{grid-template-columns:1fr;gap:6px}.why-list .badge{justify-self:start}.sim-bars li{grid-template-columns:24px 1fr 52px}.sim-bars small{display:none}}
+/* field objects on the board */
+.hcell.near .hring,.hcell.empty.near:hover .hring{background:#3a5f8a}
+.hcell.propcell{cursor:pointer}
+.hcell.propcell .hin{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;line-height:1}
+.hcell.propcell .hin b{font-size:1.25rem}
+.hcell.propcell .hin small{font-size:.55rem;color:var(--dim)}
+.hcell.propcell .prop-instrument b{color:#6fb7ff}.hcell.propcell .prop-idol b{color:#e8946a}.hcell.propcell .prop-clone b{color:var(--wisp)}
+.hcell.propcell .hin{background:#1b2a3a}.hcell.propcell.held .hring{background:var(--warn)}
+.prop-hint{margin:8px 0 0;color:var(--stone)}

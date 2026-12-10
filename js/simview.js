@@ -1,6 +1,6 @@
 // The "Simulated fights" panel: layout, colours and the buttons around the simulator (js/simpanel.js).
 // app.js passes in what it owns (state and a few helpers), so this file has no imports from app.js.
-import { loadBoards, fightAll, itemEffects, searchLayout, diagnose, suggestChanges } from './simpanel.js';
+import { loadBoards, fightAll, itemEffects, searchLayout, diagnose, suggestChanges, notSimulated } from './simpanel.js';
 import { COLS } from './board.js';
 
 const LEVELS = [3, 4, 5, 6, 7, 8, 9];
@@ -12,9 +12,10 @@ const rateClass = (v) => (v >= 0.6 ? 'good' : v >= 0.4 ? 'mid' : 'bad');
 const pts = (v) => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v * 100));
 
 export function createSimView({ S, h, $, pic, persist, render, addUnit, flash }) {
-  const data0 = (name) => S.data.champions.find((c) => c.name === name);
+  const data0 = (name) => S.data.champions.find((c) => c.name === name.replace(/ clone$/, ''));
   const myLevel = () => Math.min(10, Math.max(1, S.team.length));
   const oppLevel = () => S.simLevel || Math.min(9, Math.max(3, myLevel()));
+  const propSpecs = () => S.props.map((p) => ({ kind: p.kind, row: Math.floor(p.pos / COLS), col: p.pos % COLS }));
   const teamSpec = () => S.team.map((u) => ({ name: S.champ[u.id].name, star: u.star, items: u.items.map((id) => S.item[id]).filter(Boolean).map((i) => i.name), pos: u.pos ?? 0 }));
   const tick = () => new Promise((r) => setTimeout(r, 30));
 
@@ -80,9 +81,10 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
     out.replaceChildren(...frame(lv, { note: 'Simulating…' }));
     await tick();
     const team = teamSpec();
+    const props = propSpecs();
     const L = myLevel();
     let res;
-    try { res = fightAll(S.data, team, pool, { runs: 3, level: L }); } catch (e) { out.replaceChildren(...frame(lv, { note: 'The simulator could not run this board: ' + e.message })); btn.disabled = false; return; }
+    try { res = fightAll(S.data, team, pool, { runs: 3, level: L, props }); } catch (e) { out.replaceChildren(...frame(lv, { note: 'The simulator could not run this board: ' + e.message })); btn.disabled = false; return; }
 
     const extra = h('div', { class: 'sim-extra' });
     const sugBtn = h('button', { class: 'btn', type: 'button', text: 'Suggest changes' });
@@ -113,7 +115,7 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
 
     layBtn.onclick = async () => {
       layBtn.disabled = true; layBtn.textContent = 'Working… 0%';
-      const r = await searchLayout(S.data, team, pool, working(layBtn, 'Working…'), { level: L });
+      const r = await searchLayout(S.data, team, pool, working(layBtn, 'Working…'), { level: L, props });
       layBtn.disabled = false; layBtn.textContent = 'Try other positions';
       const gain = Math.round((r.after - r.before) * 100);
       if (!r.changed || gain < 2) { show(card('Positions', h('p', { class: 'muted small', text: 'No clearly better layout found. Yours holds up.' }))); return; }
@@ -126,7 +128,7 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
 
     effBtn.onclick = async () => {
       effBtn.disabled = true; effBtn.textContent = 'Working… 0%';
-      const r = await itemEffects(S.data, team, pool, working(effBtn, 'Working…'), { runs: 2, level: L });
+      const r = await itemEffects(S.data, team, pool, working(effBtn, 'Working…'), { runs: 2, level: L, props });
       effBtn.disabled = false; effBtn.textContent = 'What do my items add?';
       show(card('Win rate added by each item',
         r.effects.length ? h('ul', { class: 'sim-list' }, r.effects.map((e) => { const it = S.itemByName[e.item]; return h('li', null, it ? pic(it.icon, it.name, 24) : null, h('span', { text: e.unit }), h('b', { class: e.gain >= 0 ? 'up' : 'down', text: pts(e.gain) + ' pts' })); }))
@@ -156,7 +158,8 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
 
     const result = [
       h('div', { class: 'rates' }, rateCard('Average boards', 'players who ended 3rd to 5th', res.mid ?? res.winRate), rateCard('Strong boards', 'players who ended 1st or 2nd', res.top ?? res.winRate)),
-      h('div', { class: 'sim-btns' }, sugBtn, layBtn, effBtn)];
+      h('div', { class: 'sim-btns' }, sugBtn, layBtn, effBtn),
+      (() => { let miss = []; try { miss = notSimulated(S.data, team, L); } catch { /* optional note */ } return miss.length ? h('p', { class: 'muted small miss', text: 'Traits the simulator does not model yet: ' + miss.join(', ') + '.' }) : null; })()].filter(Boolean);
 
     const whyBox = h('div', { class: 'why' }, skel('k-why'));
     const fillWhy = (dx) => {
@@ -166,7 +169,7 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
         h('tbody', null, h('tr', null, h('th', { text: 'More health' }), ...dx.sweep.map((x) => cell(x.hp))), h('tr', null, h('th', { text: 'More damage' }), ...dx.sweep.map((x) => cell(x.dmg)))));
       const deepBtn = dx.deep ? null : h('button', { class: 'btn', type: 'button', text: 'Deeper test (about 30 s)', onclick: async () => {
         deepBtn.disabled = true; deepBtn.textContent = 'Testing…';
-        try { fillWhy(await diagnose(S.data, team, pool, res, { level: L, deep: true })); } catch { deepBtn.textContent = 'Test failed'; }
+        try { fillWhy(await diagnose(S.data, team, pool, res, { level: L, deep: true, props })); } catch { deepBtn.textContent = 'Test failed'; }
       } });
       whyBox.replaceChildren(
         h('ul', { class: 'why-list' }, dx.findings.slice(0, 4).map((f) => { const [label, tone] = KIND[f.kind] || ['', 'info']; return h('li', { class: 'tone-' + tone }, h('span', { class: 'badge', text: label }), h('div', null, h('b', { text: f.title }), h('p', { text: f.text }))); })),
@@ -177,7 +180,7 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
     out.replaceChildren(...frame(lv, { result, damage, opp, extra, why: [whyBox] }));
     out.style.minHeight = '';
     btn.disabled = false;
-    try { fillWhy(await diagnose(S.data, team, pool, res, { level: L })); } catch { whyBox.replaceChildren(h('p', { class: 'muted small', text: 'The diagnosis could not run for this board.' })); }
+    try { fillWhy(await diagnose(S.data, team, pool, res, { level: L, props })); } catch { whyBox.replaceChildren(h('p', { class: 'muted small', text: 'The diagnosis could not run for this board.' })); }
   }
 
   // Before the first run the box already has its final shape, with a hint on top.

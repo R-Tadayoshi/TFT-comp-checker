@@ -3,7 +3,8 @@ import { computeStats, scoreOf, guessMode, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
 import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, mainRole } from './realstats.js';
 import { createSimView } from './simview.js';
-import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
+import { propLimits, defaultProps } from './simpanel.js';
+import { ROWS as BROWS, COLS, SIZE, firstFree, neighbors } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
 
@@ -61,6 +62,8 @@ const S = {
   team: [], cap: 9,
   ref: null,                 // the selected unit: { id, star, items[], mode? }
   real: null,
+  props: [],                 // field objects on the board: [{ kind: 'instrument' | 'idol' | 'clone', pos }]
+  held: null,                // index of the field object picked up to move
   filters: { q: '', cost: 0, trait: '' },
   rules: {}, tinfo: null, traitsOn: true,
 };
@@ -73,16 +76,18 @@ function encodeHash() {
   const c = S.team
     .map((u) => [u.id, u.star, u.items.join('+'), u.mode || '', u.pos ?? ''].map(encodeURIComponent).join('~'))
     .join(',');
-  return `n=${S.cap}&c=${c}`;
+  const p = S.props.map((x) => `${x.kind}~${x.pos}`).join(',');
+  return `n=${S.cap}&c=${c}` + (p ? `&p=${p}` : '');
 }
 
 function decodeHash(hash) {
-  const out = { cap: null, team: [] };
+  const out = { cap: null, team: [], props: [] };
   for (const part of hash.replace(/^#/, '').split('&')) {
     const i = part.indexOf('=');
     if (i < 0) continue;
     const k = part.slice(0, i), v = part.slice(i + 1);
     if (k === 'n') out.cap = Number(v) || null;
+    if (k === 'p' && v) out.props = v.split(',').map((x) => { const [kind, pos] = x.split('~'); return { kind, pos: Number(pos) }; }).filter((x) => ['instrument', 'idol', 'clone'].includes(x.kind) && x.pos >= 0 && x.pos < 28);
     if (k === 'c' && v) {
       for (const unit of v.split(',')) {
         const [id, star, items, mode, pos] = unit.split('~').map((s) => decodeURIComponent(s || ''));
@@ -109,6 +114,7 @@ function loadMyComp(key) {
   let f = 0, b = 0;
   for (const u of team) u.pos = isFront(u) ? FRONT[f++ % 7] : 3 * COLS + BACK[b++ % 7];
   S.team = cleanTeam(team);
+  S.props = [];
   S.cap = Math.max(def.cap, S.team.length);
   S.ref = S.team.find((u) => u.id === (byName(S.champ, key === 'kayle' ? 'Kayle' : 'Zeri') || {}).id) || S.team[0] || S.ref;
   persist();
@@ -138,7 +144,7 @@ function cleanTeam(list) {
 
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ set: S.data.meta.set, cap: S.cap, team: S.team, traitsOn: S.traitsOn }));
+    localStorage.setItem(KEY, JSON.stringify({ set: S.data.meta.set, cap: S.cap, team: S.team, props: S.props, traitsOn: S.traitsOn }));
   } catch { /* private mode: fine */ }
   history.replaceState(null, '', '#' + encodeHash());
 }
@@ -148,12 +154,14 @@ function restore() {
   const fromHash = decodeHash(location.hash);
   if (fromHash.team.length) {
     S.team = cleanTeam(fromHash.team);
+    S.props = fromHash.props;
     if (fromHash.cap) S.cap = fromHash.cap;
   } else {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (saved && saved.set === S.data.meta.set) {
         S.team = cleanTeam(saved.team || []);
+        S.props = (saved.props || []).filter((x) => x && x.pos >= 0 && x.pos < SIZE);
         if (saved.cap) S.cap = saved.cap;
       }
     } catch { /* ignore */ }
@@ -283,14 +291,25 @@ function portrait(c) {
   return wrap;
 }
 
-function hexCell(pos, u) {
+function hexCell(pos, u, extra = {}) {
   const over = (e) => { if (!dragging) return; e.preventDefault(); e.currentTarget.classList.add('over'); };
   const leave = (e) => e.currentTarget.classList.remove('over');
   const drop = (e) => { e.preventDefault(); dropOn(pos); };
+  if (!u && extra.prop != null) {
+    const p = S.props[extra.prop], [glyph, label] = PROP[p.kind] || ['?', ''];
+    return h('div', { class: 'hcell propcell' + (S.held === extra.prop ? ' held' : '') + (extra.near ? ' near' : ''), 'data-pos': String(pos), role: 'button', tabindex: '0',
+      title: `${label}. Click it, then click an empty hex to move it.`,
+      onclick: () => { S.held = S.held === extra.prop ? null : extra.prop; renderTeam(); },
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); S.held = S.held === extra.prop ? null : extra.prop; renderTeam(); } } },
+      h('span', { class: 'hring' }), h('span', { class: 'hin prop-' + p.kind }, h('b', { text: glyph }), h('small', { text: label.replace('Infernal ', '') })));
+  }
   if (!u) {
     return h('div', {
-      class: 'hcell empty', 'data-pos': String(pos),
-      onclick: () => { if (S.team.includes(S.ref)) moveUnit(S.ref, pos); },
+      class: 'hcell empty' + (extra.near ? ' near' : ''), 'data-pos': String(pos),
+      onclick: () => {
+        if (S.held != null && S.props[S.held]) { S.props[S.held].pos = pos; S.held = null; persist(); render(); return; }
+        if (S.team.includes(S.ref)) moveUnit(S.ref, pos);
+      },
       ondragover: over, ondragleave: leave, ondrop: drop,
     }, h('span', { class: 'hring' }), h('span', { class: 'hin' }));
   }
@@ -324,17 +343,56 @@ function hexCell(pos, u) {
   );
 }
 
+// Field objects (Beach Pop instruments, the Infernal Idol, Rakan's clones): keep the ones the traits allow, on free hexes,
+// and give any new one a sensible default place. The player can move them afterwards.
+const teamSpecs = () => S.team.map((u) => ({ name: S.champ[u.id].name, star: u.star, row: Math.floor((u.pos ?? 0) / COLS), col: (u.pos ?? 0) % COLS }));
+function syncProps() {
+  const specs = teamSpecs();
+  const lim = S.traitsOn ? propLimits(S.data, specs) : { instrument: 0, idol: 0, clone: 0 };
+  const taken = new Set(S.team.map((u) => u.pos));
+  const next = [];
+  for (const p of S.props) {
+    if (taken.has(p.pos) || (lim[p.kind] || 0) <= next.filter((x) => x.kind === p.kind).length) continue;
+    taken.add(p.pos); next.push({ kind: p.kind, pos: p.pos });
+  }
+  const fake = [...specs, ...next.map((p) => ({ name: '_', row: Math.floor(p.pos / COLS), col: p.pos % COLS }))];
+  for (const kind of ['instrument', 'idol', 'clone']) {
+    const have = next.filter((x) => x.kind === kind).length;
+    if (have >= lim[kind]) continue;
+    const auto = defaultProps(S.data, fake, 0).filter((x) => x.kind === kind);
+    for (const a of auto) { if (next.filter((x) => x.kind === kind).length >= lim[kind]) break; const pos = a.row * COLS + a.col; if (!taken.has(pos)) { taken.add(pos); next.push({ kind, pos }); } }
+  }
+  const before = JSON.stringify(S.props);
+  S.props = next;
+  if (S.held != null && !S.props[S.held]) S.held = null;
+  return before !== JSON.stringify(next);
+}
+function propHint() {
+  const n = (k) => S.props.filter((p) => p.kind === k).length;
+  const parts = [];
+  if (n('instrument')) parts.push(`${n('instrument')} Beach Pop instrument${n('instrument') > 1 ? 's' : ''} (the glowing hexes touch one: put your Beach Pop units there)`);
+  if (n('idol')) parts.push('the Infernal Idol (Rock)');
+  if (n('clone')) parts.push(`${n('clone')} Rakan clones (Boy Band)`);
+  return `On your board: ${parts.join(', ')}. Click one, then an empty hex, to move it.` + (S.held != null ? ' Now click an empty hex.' : '');
+}
+const PROP = { instrument: ['♪', 'Instrument'], idol: ['◆', 'Infernal Idol'], clone: ['R', 'Rakan clone'] };
+
 function renderTeam() {
   const box = $('#team');
   const byPos = new Map(S.team.map((u) => [u.pos, u]));
+  const propAt = new Map(S.props.map((p, i) => [p.pos, i]));
+  // hexes beside an instrument glow, since that is where its bonus lands
+  const near = new Set();
+  for (const p of S.props) if (p.kind === 'instrument') for (const n of neighbors(p.pos)) near.add(n);
   const rows = [];
   for (let r = 0; r < BROWS; r++) {
     const cells = [];
-    for (let col = 0; col < COLS; col++) cells.push(hexCell(r * COLS + col, byPos.get(r * COLS + col)));
+    for (let col = 0; col < COLS; col++) { const pos = r * COLS + col; cells.push(hexCell(pos, byPos.get(pos), { prop: propAt.get(pos), near: near.has(pos) })); }
     rows.push(h('div', { class: 'brow' + (r % 2 ? ' odd' : '') }, cells));
   }
   box.replaceChildren(
     h('div', { class: 'board-wrap' }, h('div', { class: 'board', role: 'group', 'aria-label': 'Board: 4 rows of 7 hexes' }, rows)),
+    S.props.length ? h('p', { class: 'small prop-hint', text: propHint() }) : null,
     h('p', { class: 'muted small board-hint', text: S.team.length
       ? 'Drag units to place them (drag onto the champion list to remove). Or select a unit and click an empty hex. Arrow keys move the focused unit. Click the stars to change star level.'
       : 'Click or drag champions from the list onto the board. Click a unit to try items on it.' }),
@@ -521,6 +579,7 @@ function render() {
   const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fk : null;
   const caret = focus === 'itemq' ? document.activeElement.selectionStart : null;
   S.tinfo = applyTraits({ team: S.team, champ: S.champ, trait: S.trait, rules: S.rules });
+  if (syncProps()) persist();
   renderPool();
   renderTeam();
   renderTraits();
@@ -591,7 +650,7 @@ function setupControls() {
   window.addEventListener('hashchange', () => {
     if (location.hash === '#' + encodeHash()) return;
     const d = decodeHash(location.hash);
-    if (d.team.length) { S.team = cleanTeam(d.team); if (d.cap) S.cap = d.cap; S.ref = S.team[0] || S.ref; render(); }
+    if (d.team.length) { S.team = cleanTeam(d.team); S.props = d.props; if (d.cap) S.cap = d.cap; S.ref = S.team[0] || S.ref; render(); }
   });
 }
 

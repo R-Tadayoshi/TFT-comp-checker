@@ -43,8 +43,13 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Pentakill | "execute" = enemies below 10% Health die when hit; 1 execution at 3, 3 at 5+; ghouls and Iron Maiden not simulated |
 | Jazz | every active non-unique trait counts |
 | R&B | only the 6% ability damage reduction; the Mel/Rell soul link is not simulated |
-| Rock | not simulated (Infernal Idol stats unknown) |
-| all other traits | not simulated yet |
+| Beach Pop | instruments are field objects on a hex (1 at 3 units, 2 at 5+); each instrument touching a Beach Pop unit gives it +15% (22% from 5) attack speed and +2 (3) Mana regeneration; level 3 breeze every 5 s: 4% Health and 8 Mana. The instrument's own effect on other allies is not stated in the data, so it is not simulated |
+| Rock | the Infernal Idol is a unit with 300 + 200 Health per Rock star level, 40 armor and magic resist, no attack; at level 2 it heals for 10% of Rock damage; at level 4 every 3 s two bolts repeat 18% of Rock damage. Its cast blast (level 3) is not simulated |
+| Boy Band | 2 Rakan clones with 50% Health, 30% damage, the same items and ability |
+| Emo, Country, Windblessed, Melodic Heart, Goth | simulated from their text; Windblessed hits the 3 columns ahead of Janna, Melodic Heart's Mist is 2 hexes around Gwen |
+| Heartsteel, Illbeats, EDM, Synthwave, Producer, 8-Bit, True Damage, Composer, Hype Man, One Monster Band, Freestyle, Record Mogul, Indie | not simulated yet |
+
+Field objects (instruments, the idol, clones): the player places them on the board (the site gives defaults), opponent boards get default places.
 
 ## Data guesses
 | What | Guess |

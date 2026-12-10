@@ -152,4 +152,35 @@ ok('every Set 19 champion has an ability script, and each one runs at 1, 2 and 3
   }
 });
 
+console.log('field objects');
+ok('Beach Pop: 1 instrument at 3 units, 2 at 5; Rock gives the idol; Rakan gets 2 clones', () => {
+  const bp = ['Taric', 'Zoe', 'Ashe', 'Renekton', 'Syndra'];
+  const mk = (names) => names.map((x, i) => spec(x, 2, [], 3, i));
+  assert.equal(set19.propLimits(data, mk(bp.slice(0, 3))).instrument, 1);
+  assert.equal(set19.propLimits(data, mk(bp)).instrument, 2);
+  assert.equal(set19.propLimits(data, mk(['Olaf', 'Varus', 'Camille'])).idol, 1);
+  assert.equal(set19.propLimits(data, mk(['Rakan'])).clone, 2);
+});
+ok('an instrument beside a Beach Pop unit raises its attack speed, one far away does not', () => {
+  const as = (props) => {
+    const t = ['Taric', 'Zoe', 'Ashe'].map((x, i) => spec(x, 2, [], 3, i));
+    set19.applyTraits(data, t, { team: 0, props });
+    const f = new Fight([t, [dummy()]], { seed: 1, rules: { timeLimit: 0.1 } });
+    return f.stat(f.units[1], 'as');
+  };
+  const none = as([]);
+  assert.ok(as([{ kind: 'instrument', row: 2, col: 1 }]) > none, 'touching instrument');
+  assert.equal(as([{ kind: 'instrument', row: 0, col: 6 }]), none, 'far instrument');
+});
+ok('the Infernal Idol and Rakan clones join the fight as extra units', () => {
+  const rock = ['Olaf', 'Varus', 'Camille'].map((x, i) => spec(x, 2, [], 3, i));
+  set19.applyTraits(data, rock, { team: 0 });
+  assert.ok(rock.some((x) => x.name === 'Infernal Idol'));
+  const band = [spec('Rakan', 2, [], 3, 3)];
+  set19.applyTraits(data, band, { team: 0 });
+  assert.equal(band.filter((x) => x.name === 'Rakan clone').length, 2);
+  const f = new Fight([rock, [dummy()]], { seed: 1, rules: { timeLimit: 2 } });
+  f.run();
+});
+
 console.log(`\n${n} simulator checks passed`);
