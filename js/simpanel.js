@@ -31,7 +31,7 @@ function trimItems(board, budget) {
 // Every board is fought in both orientations (as guessed and mirrored left to right) so no result hangs on one guess.
 function theirs(data, board, budget, flip = false) {
   const specs = trimItems(board, budget).map((u) => ({ ...unitSpec(data, set19, flip ? { ...u, col: COLS - 1 - (u.col ?? 3) } : u), extraTraits: u.extraTraits || [] }));
-  set19.applyTraits(data, specs, { level: 9 });
+  set19.applyTraits(data, specs, { level: board.level || 9 });
   return specs;
 }
 
@@ -48,8 +48,10 @@ export function fightAll(data, team, boards, { runs = 3, level = 9 } = {}) {
       const r = simulate(() => [mine(data, team, level), theirs(data, b, budget, flip)], { runs, seed: 100 + i * 17 + (flip ? 7 : 0) });
       w += r.winRate * r.runs; n += r.runs;
       for (const u of r.units.filter((x) => x.team === 0)) {
-        const p = per.get(u.name) || { name: u.name, dealt: 0, taken: 0, survived: 0, n: 0 };
+        const p = per.get(u.name) || { name: u.name, dealt: 0, taken: 0, survived: 0, n: 0, byType: { physical: 0, magic: 0, true: 0 }, bySource: { attack: 0, ability: 0, other: 0 } };
         p.dealt += u.dealt; p.taken += u.taken; p.survived += u.survived; p.n++;
+        for (const k of ['physical', 'magic', 'true']) p.byType[k] += u.byType[k];
+        for (const k of ['attack', 'ability', 'other']) p.bySource[k] += u.bySource[k];
         per.set(u.name, p);
       }
     }
@@ -57,7 +59,7 @@ export function fightAll(data, team, boards, { runs = 3, level = 9 } = {}) {
     tiers[b.tier] = tiers[b.tier] || { w: 0, n: 0 }; tiers[b.tier].w += w; tiers[b.tier].n += n;
     wins += w; total += n;
   });
-  const units = [...per.values()].map((p) => ({ name: p.name, dealt: p.dealt / p.n, taken: p.taken / p.n, survived: p.survived / p.n }));
+  const units = [...per.values()].map((p) => ({ name: p.name, dealt: p.dealt / p.n, taken: p.taken / p.n, survived: p.survived / p.n, byType: Object.fromEntries(Object.entries(p.byType).map(([k, v]) => [k, v / p.n])), bySource: Object.fromEntries(Object.entries(p.bySource).map(([k, v]) => [k, v / p.n])) }));
   const by = (k) => (tiers[k] ? tiers[k].w / tiers[k].n : null);
   return { winRate: wins / total, top: by('top'), mid: by('mid'), boards: rows, units, fights: total };
 }

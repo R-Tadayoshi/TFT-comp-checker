@@ -40,7 +40,7 @@ export class Fight {
       base: { ...b }, mods: [], statuses: {}, shields: [], hooks: {}, stacks: {}, tags: new Set(spec.tags || []),
       hp: 0, maxHp: 0, mana: b.startMana || 0, maxMana: b.mana || 0, alive: true,
       target: null, nextAttack: 0, moveUntil: 0, castUntil: 0, manaLockUntil: 0,
-      ability: spec.ability || null, dealt: { physical: 0, magic: 0, true: 0 }, taken: 0, healed: 0,
+      ability: spec.ability || null, dealt: { physical: 0, magic: 0, true: 0 }, bySource: { attack: 0, ability: 0, other: 0 }, taken: 0, healed: 0,
       casts: 0, attacks: 0, summon: !!spec.summon, role: spec.role || '', tier: spec.tier || null, itemCount: spec.itemCount || 0, spotlight: !!spec.spotlight,
     };
     u.maxHp = b.hp;
@@ -154,6 +154,7 @@ export class Fight {
     tgt.hp -= rest;
     tgt.taken += dmg;
     src.dealt[type] += dmg;
+    src.bySource[opts.attack ? 'attack' : opts.ability ? 'ability' : 'other'] += dmg;
 
     if (tgt.manaLockUntil <= this.time && tgt.maxMana > 0) {
       this.gainMana(tgt, Math.min(this.rules.manaFromDamageCap, pre * this.rules.manaFromDamagePre + dmg * this.rules.manaFromDamagePost));
@@ -303,7 +304,7 @@ export class Fight {
       winner, time: Math.round(this.time * 100) / 100, survivors: [a, b], hpShare: [hpShare(0), hpShare(1)],
       units: this.units.map((u) => ({
         name: u.name, team: u.team, alive: u.alive, hp: Math.round(u.hp), maxHp: Math.round(u.maxHp),
-        dealt: u.dealt.physical + u.dealt.magic + u.dealt.true, byType: { ...u.dealt },
+        dealt: u.dealt.physical + u.dealt.magic + u.dealt.true, byType: { ...u.dealt }, bySource: { ...u.bySource },
         taken: u.taken, healed: u.healed, casts: u.casts, attacks: u.attacks, diedAt: u.diedAt ?? null,
       })),
     };

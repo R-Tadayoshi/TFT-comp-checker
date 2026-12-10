@@ -1,6 +1,6 @@
 // Picks typical late-game boards from real lobbies to use as opponents in the on-site simulator.
 //   node scripts/build-boards.mjs <matches-dir> <out.json>
-// Boards that finished 1st or 2nd at level 8+, grouped by their two biggest traits, most common groups first.
+// Boards that finished in the top 5 at level 6 to 9, grouped by level and by their two biggest traits, most common groups first.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { buildFromSnapshot } from '../js/snapshot.js';
 
@@ -34,7 +34,8 @@ for (const f of readdirSync(DIR).filter((x) => x.endsWith('.json') && !/^(index|
   let m; try { m = JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')); } catch { continue; }
   if (m.set !== 19 || !m.players) continue;
   for (const p of m.players) {
-    if (p.placement > 5 || p.level < 8) continue;
+    if (p.placement > 5 || p.level < 6) continue;
+    const lvl = Math.min(9, p.level);
     const top = p.traits.filter((t) => traitName.has(t.name)).sort((a, b) => b.tier - a.tier || b.units - a.units).slice(0, 2).map((t) => traitName.get(t.name));
     if (top.length < 1) continue;
     const units = [], seen = new Set();
@@ -44,18 +45,21 @@ for (const f of readdirSync(DIR).filter((x) => x.endsWith('.json') && !/^(index|
       for (const id of u.items) { const r = itemName(id); if (!r) continue; if (r.name) items.push(r.name); if (r.trait) extraTraits.push(r.trait); }
       units.push({ name: c.name, star: Math.min(3, u.star), items, extraTraits, role: c.role || '', range: c.stats.range });
     }
-    const key = [...top].sort().join(' + ');
-    const g = groups.get(key) || { label: key, count: 0, boards: [] };
+    const key = lvl + '|' + [...top].sort().join(' + ');
+    const g = groups.get(key) || { level: lvl, label: key.split('|')[1], count: 0, boards: [] };
     g.count++; g.boards.push({ p: p.placement, items: units.reduce((s, u) => s + u.items.length, 0), units });
     groups.set(key, g);
   }
 }
 const boards = [];
-for (const g of [...groups.values()].filter((x) => x.count >= 6).sort((a, b) => b.count - a.count).slice(0, 30)) {
-  const pick = (lo, hi) => g.boards.filter((b) => b.p >= lo && b.p <= hi).sort((a, b) => a.p - b.p || b.items - a.items)[0];
-  const top = pick(1, 2), mid = pick(3, 5);
-  if (top) boards.push({ label: g.label, tier: 'top', count: g.count, units: place(top.units) });
-  if (mid) boards.push({ label: g.label, tier: 'mid', count: g.count, units: place(mid.units) });
+for (const lvl of [6, 7, 8, 9]) {
+  const min = lvl >= 8 ? 6 : 4;
+  for (const g of [...groups.values()].filter((x) => x.level === lvl && x.count >= min).sort((a, b) => b.count - a.count).slice(0, lvl >= 8 ? 30 : 20)) {
+    const pick = (lo, hi) => g.boards.filter((b) => b.p >= lo && b.p <= hi).sort((a, b) => a.p - b.p || b.items - a.items)[0];
+    const top = pick(1, 2), mid = pick(3, 5);
+    if (top) boards.push({ level: lvl, label: g.label, tier: 'top', count: g.count, units: place(top.units) });
+    if (mid) boards.push({ level: lvl, label: g.label, tier: 'mid', count: g.count, units: place(mid.units) });
+  }
 }
 writeFileSync(OUT, JSON.stringify({ generated: new Date().toISOString().slice(0, 10), boards }));
 console.log(`${boards.length} opponent boards from ${groups.size} comps`);

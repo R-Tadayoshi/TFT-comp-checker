@@ -430,3 +430,13 @@ input[type='search']::placeholder { color: var(--dim); }
 .mini-hex{width:30px;height:30px;border-radius:7px;background:var(--moss-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
 .mini-hex.on{background:var(--moss-3)}
 .mini-hex img,.mini-hex .pic{width:26px;height:26px;border-radius:6px}
+.sim-bars li { grid-template-columns:24px 1fr 56px 70px; }
+.sim-bars .bar { display:flex; }
+.sim-bars .bar i { flex:none; }
+.sim-bars .bar i.dp, .sim-legend i.dp { background:#e8946a; }
+.sim-bars .bar i.dm, .sim-legend i.dm { background:var(--wisp); }
+.sim-bars .bar i.dt, .sim-legend i.dt { background:#eceef2; }
+.sim-bars small { font-size:.72rem; white-space:nowrap; }
+.sim-legend { display:flex; align-items:center; gap:6px; margin:-6px 0 12px; }
+.sim-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; }
+.sim-level { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:10px 0 14px; }
