@@ -1,0 +1,755 @@
+{
+"_note": "MetaTFT unit_detail_items (Platinum+, queue 1100, last 3 days, patch 19.1c, fetched 2026-12-10). Items ordered by how often they sit on 3-item copies of the unit; this is popularity, not tier.",
+"units": {
+"Katarina": [
+"JeweledGauntlet",
+"HandOfJustice",
+"EdgeOfNight",
+"RabadonsDeathcap",
+"Bloodthirster",
+"TitansResolve"
+],
+"Elise": [
+"JeweledGauntlet",
+"HandOfJustice",
+"GargoyleStoneplate",
+"StrikersFlail",
+"SpiritVisage",
+"WarmogsArmor"
+],
+"Gnar": [
+"GuinsoosRageblade",
+"InfinityEdge",
+"LastWhisper",
+"KrakensFury",
+"RedBuff",
+"Deathblade"
+],
+"Kayn": [
+"InfinityEdge",
+"HandOfJustice",
+"SteraksGage",
+"Bloodthirster",
+"TitansResolve",
+"EdgeOfNight"
+],
+"Kobuko": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"DragonsClaw",
+"SteadfastHeart"
+],
+"Lillia": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"TitansResolve",
+"Bloodthirster"
+],
+"Neeko": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"StrikersFlail",
+"RabadonsDeathcap",
+"VoidStaff",
+"NashorsTooth"
+],
+"Kennen": [
+"JeweledGauntlet",
+"HandOfJustice",
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"StrikersFlail"
+],
+"Olaf": [
+"GuinsoosRageblade",
+"InfinityEdge",
+"KrakensFury",
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor"
+],
+"Taric": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"SunfireCape",
+"Crownguard",
+"Evenshroud"
+],
+"Sett": [
+"InfinityEdge",
+"HandOfJustice",
+"GargoyleStoneplate",
+"StrikersFlail",
+"WarmogsArmor",
+"SpiritVisage"
+],
+"Varus": [
+"InfinityEdge",
+"SpearOfShojin",
+"LastWhisper",
+"GuinsoosRageblade",
+"Deathblade",
+"BlueBuff"
+],
+"Yunara": [
+"GuinsoosRageblade",
+"InfinityEdge",
+"KrakensFury",
+"LastWhisper",
+"Deathblade",
+"SpearOfShojin"
+],
+"Annie": [
+"GargoyleStoneplate",
+"Crownguard",
+"SpiritVisage",
+"WarmogsArmor",
+"JeweledGauntlet",
+"SpearOfShojin"
+],
+"Zoe": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"BlueBuff",
+"RabadonsDeathcap",
+"NashorsTooth",
+"VoidStaff"
+],
+"Ashe": [
+"InfinityEdge",
+"LastWhisper",
+"Deathblade",
+"GuinsoosRageblade",
+"KrakensFury",
+"GiantSlayer"
+],
+"Ziggs": [
+"GuinsoosRageblade",
+"JeweledGauntlet",
+"StrikersFlail",
+"GiantSlayer",
+"HextechGunblade",
+"RabadonsDeathcap"
+],
+"Camille": [
+"Bloodthirster",
+"HandOfJustice",
+"SteraksGage",
+"TitansResolve",
+"InfinityEdge",
+"EdgeOfNight"
+],
+"Ezreal": [
+"InfinityEdge",
+"BlueBuff",
+"SpearOfShojin",
+"LastWhisper",
+"StrikersFlail",
+"Deathblade"
+],
+"Gragas": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"SunfireCape",
+"Evenshroud"
+],
+"Jax": [
+"TitansResolve",
+"SpearOfShojin",
+"Bloodthirster",
+"HandOfJustice",
+"JeweledGauntlet",
+"GuinsoosRageblade"
+],
+"Illaoi": [
+"GargoyleStoneplate",
+"ProtectorsVow",
+"SpiritVisage",
+"Crownguard",
+"WarmogsArmor",
+"AdaptiveHelm"
+],
+"Karthus": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"RabadonsDeathcap",
+"BlueBuff",
+"StrikersFlail",
+"ArchangelsStaff"
+],
+"Lucian": [
+"LastWhisper",
+"SpearOfShojin",
+"InfinityEdge",
+"RedBuff",
+"Deathblade",
+"GiantSlayer"
+],
+"Lulu": [
+"SpearOfShojin",
+"ArchangelsStaff",
+"BlueBuff",
+"AdaptiveHelm",
+"RabadonsDeathcap",
+"GuinsoosRageblade"
+],
+"Lux": [
+"JeweledGauntlet",
+"RabadonsDeathcap",
+"SpearOfShojin",
+"AdaptiveHelm",
+"GiantSlayer",
+"VoidStaff"
+],
+"Nasus": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"SteadfastHeart",
+"SunfireCape"
+],
+"Qiyana": [
+"EdgeOfNight",
+"HandOfJustice",
+"Deathblade",
+"InfinityEdge",
+"StrikersFlail",
+"SteraksGage"
+],
+"RenataGlasc": [
+"ArchangelsStaff",
+"HextechGunblade",
+"BlueBuff",
+"Morellonomicon",
+"VoidStaff",
+"SpearOfShojin"
+],
+"Renekton": [
+"InfinityEdge",
+"HandOfJustice",
+"SteraksGage",
+"Bloodthirster",
+"GargoyleStoneplate",
+"TitansResolve"
+],
+"Samira": [
+"LastWhisper",
+"SpearOfShojin",
+"InfinityEdge",
+"Deathblade",
+"StrikersFlail",
+"GuinsoosRageblade"
+],
+"Seraphine": [
+"VoidStaff",
+"Morellonomicon",
+"SpearOfShojin",
+"JeweledGauntlet",
+"RedBuff",
+"BlueBuff"
+],
+"Amumu": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"Crownguard",
+"WarmogsArmor",
+"Evenshroud",
+"SunfireCape"
+],
+"Braum": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"ProtectorsVow",
+"SunfireCape"
+],
+"Tristana": [
+"InfinityEdge",
+"GuinsoosRageblade",
+"Deathblade",
+"SpearOfShojin",
+"GiantSlayer",
+"LastWhisper"
+],
+"Bard": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"GuinsoosRageblade",
+"VoidStaff",
+"Morellonomicon",
+"NashorsTooth"
+],
+"Draven": [
+"InfinityEdge",
+"SpearOfShojin",
+"LastWhisper",
+"BlueBuff",
+"Deathblade",
+"StrikersFlail"
+],
+"Ekko": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"Crownguard",
+"Evenshroud",
+"WarmogsArmor",
+"SunfireCape"
+],
+"Evelynn": [
+"JeweledGauntlet",
+"RabadonsDeathcap",
+"HandOfJustice",
+"StrikersFlail",
+"NashorsTooth",
+"SpearOfShojin"
+],
+"Briar": [
+"TitansResolve",
+"SteraksGage",
+"Bloodthirster",
+"HandOfJustice",
+"Deathblade",
+"EdgeOfNight"
+],
+"KSante": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"SunfireCape",
+"Evenshroud"
+],
+"Kaisa": [
+"GuinsoosRageblade",
+"LastWhisper",
+"KrakensFury",
+"InfinityEdge",
+"RedBuff",
+"Deathblade"
+],
+"Malzahar": [
+"JeweledGauntlet",
+"StrikersFlail",
+"RabadonsDeathcap",
+"HextechGunblade",
+"GiantSlayer",
+"ArchangelsStaff"
+],
+"Galio": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"SunfireCape",
+"ProtectorsVow"
+],
+"Senna": [
+"InfinityEdge",
+"SpearOfShojin",
+"LastWhisper",
+"BlueBuff",
+"Deathblade",
+"GuinsoosRageblade"
+],
+"Syndra": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"RabadonsDeathcap",
+"VoidStaff",
+"BlueBuff",
+"ArchangelsStaff"
+],
+"Viego": [
+"InfinityEdge",
+"HandOfJustice",
+"EdgeOfNight",
+"StrikersFlail",
+"Bloodthirster",
+"SteraksGage"
+],
+"Tibbers": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"SunfireCape",
+"IonicSpark"
+],
+"Ahri": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"StrikersFlail",
+"RabadonsDeathcap",
+"BlueBuff",
+"NashorsTooth"
+],
+"Swain": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"SunfireCape",
+"ProtectorsVow"
+],
+"Alistar": [
+"ProtectorsVow",
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"AdaptiveHelm"
+],
+"Alune": [
+"Morellonomicon",
+"SpearOfShojin",
+"VoidStaff",
+"JeweledGauntlet",
+"RedBuff",
+"BlueBuff"
+],
+"Aurora": [
+"SpearOfShojin",
+"JeweledGauntlet",
+"StrikersFlail",
+"RabadonsDeathcap",
+"Morellonomicon",
+"VoidStaff"
+],
+"Garen": [
+"GargoyleStoneplate",
+"SteraksGage",
+"WarmogsArmor",
+"Crownguard",
+"SpiritVisage",
+"ProtectorsVow"
+],
+"Graves": [
+"HandOfJustice",
+"SteraksGage",
+"EdgeOfNight",
+"StrikersFlail",
+"Bloodthirster",
+"LastWhisper"
+],
+"Jinx": [
+"GuinsoosRageblade",
+"InfinityEdge",
+"LastWhisper",
+"Deathblade",
+"KrakensFury",
+"GiantSlayer"
+],
+"Kayle": [
+"JeweledGauntlet",
+"GuinsoosRageblade",
+"StrikersFlail",
+"RedBuff",
+"VoidStaff",
+"RabadonsDeathcap"
+],
+"Jhin": [
+"InfinityEdge",
+"LastWhisper",
+"Deathblade",
+"GiantSlayer",
+"GuinsoosRageblade",
+"StrikersFlail"
+],
+"Leona": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"SunfireCape",
+"ProtectorsVow"
+],
+"Locke": [
+"EdgeOfNight",
+"JeweledGauntlet",
+"HandOfJustice",
+"Bloodthirster",
+"RabadonsDeathcap",
+"IonicSpark"
+],
+"Mel": [
+"VoidStaff",
+"Morellonomicon",
+"SpearOfShojin",
+"JeweledGauntlet",
+"RedBuff",
+"BlueBuff"
+],
+"Thresh": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"Crownguard",
+"WarmogsArmor",
+"ProtectorsVow",
+"DragonsClaw"
+],
+"Vayne": [
+"GuinsoosRageblade",
+"KrakensFury",
+"LastWhisper",
+"InfinityEdge",
+"Deathblade",
+"GiantSlayer"
+],
+"Shyvana": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"ProtectorsVow",
+"SunfireCape"
+],
+"Xayah": [
+"InfinityEdge",
+"SpearOfShojin",
+"LastWhisper",
+"Deathblade",
+"GuinsoosRageblade",
+"GiantSlayer"
+],
+"Wukong": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"ProtectorsVow",
+"SunfireCape"
+],
+"Yasuo": [
+"Bloodthirster",
+"HandOfJustice",
+"SteraksGage",
+"InfinityEdge",
+"TitansResolve",
+"EdgeOfNight"
+],
+"Yorick": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"ProtectorsVow",
+"SunfireCape"
+],
+"Zac": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"Crownguard",
+"WarmogsArmor",
+"ProtectorsVow",
+"SunfireCape"
+],
+"Yuumi": [
+"JeweledGauntlet",
+"Morellonomicon",
+"VoidStaff",
+"SpearOfShojin",
+"BlueBuff",
+"RabadonsDeathcap"
+],
+"Yone": [
+"Bloodthirster",
+"HandOfJustice",
+"EdgeOfNight",
+"TitansResolve",
+"SteraksGage",
+"InfinityEdge"
+],
+"Akali_TrueDamage": [
+"JeweledGauntlet",
+"HandOfJustice",
+"EdgeOfNight",
+"RabadonsDeathcap",
+"Bloodthirster",
+"Morellonomicon"
+],
+"AkaliKDA": [
+"EdgeOfNight",
+"HandOfJustice",
+"InfinityEdge",
+"Bloodthirster",
+"SteraksGage",
+"RedBuff"
+],
+"Aphelios": [
+"GuinsoosRageblade",
+"InfinityEdge",
+"LastWhisper",
+"KrakensFury",
+"Deathblade",
+"RedBuff"
+],
+"Gwen": [
+"JeweledGauntlet",
+"HandOfJustice",
+"VoidStaff",
+"RabadonsDeathcap",
+"Morellonomicon",
+"Bloodthirster"
+],
+"LeeSin": [
+"Bloodthirster",
+"SteraksGage",
+"EdgeOfNight",
+"TitansResolve"
+],
+"DrMundo": [
+"GargoyleStoneplate",
+"WarmogsArmor",
+"SpiritVisage",
+"Crownguard",
+"SunfireCape",
+"DragonsClaw"
+],
+"MissFortune": [
+"InfinityEdge",
+"SpearOfShojin",
+"LastWhisper",
+"RedBuff",
+"Deathblade",
+"GuinsoosRageblade"
+],
+"Janna": [
+"Morellonomicon",
+"SpearOfShojin",
+"JeweledGauntlet",
+"BlueBuff",
+"VoidStaff",
+"RedBuff"
+],
+"Mordekaiser": [
+"GuinsoosRageblade",
+"EdgeOfNight",
+"Bloodthirster",
+"HandOfJustice",
+"TitansResolve",
+"Quicksilver"
+],
+"Nidalee": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"RabadonsDeathcap",
+"HandOfJustice",
+"GiantSlayer",
+"StrikersFlail"
+],
+"Nunu": [
+"Morellonomicon",
+"AdaptiveHelm",
+"IonicSpark",
+"JeweledGauntlet",
+"RedBuff",
+"RabadonsDeathcap"
+],
+"Pyke": [
+"EdgeOfNight",
+"HandOfJustice",
+"Bloodthirster",
+"SteraksGage",
+"InfinityEdge",
+"Deathblade"
+],
+"Taliyah": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"RabadonsDeathcap",
+"VoidStaff",
+"BlueBuff",
+"Morellonomicon"
+],
+"TwistedFate": [
+"GuinsoosRageblade",
+"JeweledGauntlet",
+"VoidStaff",
+"GiantSlayer",
+"HextechGunblade",
+"RedBuff"
+],
+"Vi": [
+"Bloodthirster",
+"SteraksGage",
+"TitansResolve",
+"HandOfJustice",
+"EdgeOfNight",
+"InfinityEdge"
+],
+"Rell": [
+"GargoyleStoneplate",
+"SpiritVisage",
+"WarmogsArmor",
+"Crownguard",
+"ProtectorsVow",
+"SunfireCape"
+],
+"Teemo": [
+"JeweledGauntlet",
+"SpearOfShojin",
+"StrikersFlail",
+"RabadonsDeathcap",
+"VoidStaff",
+"BlueBuff"
+],
+"Vladimir": [
+"Morellonomicon",
+"BlueBuff",
+"AdaptiveHelm",
+"JeweledGauntlet",
+"SpearOfShojin",
+"VoidStaff"
+],
+"Zeri": [
+"InfinityEdge",
+"SpearOfShojin",
+"LastWhisper",
+"Deathblade",
+"GuinsoosRageblade",
+"StrikersFlail"
+],
+"Rakan": [
+"Morellonomicon",
+"JeweledGauntlet",
+"AdaptiveHelm",
+"VoidStaff",
+"ProtectorsVow",
+"EdgeOfNight"
+],
+"Smeech": [
+"Bloodthirster",
+"SteraksGage",
+"EdgeOfNight",
+"TitansResolve",
+"HandOfJustice",
+"InfinityEdge"
+],
+"BaronNashor": [
+"InfinityEdge",
+"Bloodthirster",
+"GiantSlayer",
+"SteraksGage",
+"HandOfJustice",
+"RedBuff"
+],
+"Sona": [
+"AdaptiveHelm",
+"BlueBuff",
+"JeweledGauntlet",
+"VoidStaff",
+"SpearOfShojin",
+"RabadonsDeathcap"
+]
+}
+}
