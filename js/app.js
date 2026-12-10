@@ -801,6 +801,99 @@ function compSelect(c) {
       comps.map((x) => h('option', { value: x.trait, selected: pick === x.trait ? '' : null, text: `With ${x.trait} (${x.n} builds, avg ${x.avg.toFixed(2)})` }))));
 }
 
+
+/* ───────────── comp guide: top items for every unit on the board ───────────── */
+
+// Rows for one unit: the 10 best next items given what it already holds, from real games.
+// Order of sources: our own high-elo games, then MetaTFT's big sample (units we have few games of), then the calculated estimate.
+function guideRows(c, u) {
+  const held = u.items.map((id) => S.item[id]).filter(Boolean);
+  const names = held.map((i) => i.name);
+  const ctx = realCtx(c);
+  const m = S.meta && S.meta.units && S.meta.units[c.name];
+  if (m && (!enoughData(ctx) || ctx.n < 100)) {
+    const rows = m.items.filter(([k]) => S.itemByName[k] && !names.includes(k)).slice(0, 10).map(([k, n, avg]) => ({ it: S.itemByName[k], share: n / m.games, avg, n, gain: 0 }));
+    return { rows, src: 'meta', basis: `MetaTFT, ${m.games.toLocaleString()} games (Platinum+)${names.length ? '. Not narrowed by your other items for this unit' : ''}`, n: m.games, avg: null };
+  }
+  if (enoughData(ctx)) {
+    const cond = names.length ? conditional(ctx, names) : null;
+    const map = cond ? cond.rows : realRows(ctx);
+    const base = cond ? cond.n : ctx.n;
+    const rows = [...map].filter(([k, r]) => !names.includes(k) && S.itemByName[k] && r.n >= Math.max(5, base * 0.03)).sort((a, b) => b[1].score - a[1].score).slice(0, 10)
+      .map(([k, r]) => ({ it: S.itemByName[k], share: r.share, avg: r.avg, n: r.n, gain: r.gain }));
+    return { rows, src: 'real', basis: cond ? `${cond.n} high-elo builds that also hold ${names.join(' + ')}` : `${ctx.label}, ${ctx.n} full builds`, n: base, avg: cond ? cond.avg : ctx.avg };
+  }
+  // nothing real: rank by the calculated score and say so
+  const modeKey = u.mode || guessMode(c);
+  const naked = computeStats(c, u.star, held, {});
+  const rows = S.data.items.filter((it) => !held.includes(it) && it.name !== "Thief's Gloves")
+    .map((it) => ({ it, v: scoreOf(computeStats(c, u.star, [...held, it], {}), naked, modeKey) / (scoreOf(naked, naked, modeKey) || 1) - 1 }))
+    .sort((a, b) => b.v - a.v).slice(0, 10).map((r) => ({ it: r.it, share: null, avg: null, n: 0, gain: 0, est: r.v }));
+  return { rows, src: 'calc', basis: 'Not enough real games on this unit yet, so this is a calculated estimate', n: 0, avg: null };
+}
+
+function guideCard(u) {
+  const c = S.champ[u.id];
+  if (!c) return null;
+  const held = u.items.map((id) => S.item[id]).filter(Boolean);
+  const g = guideRows(c, u);
+  const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
+  const slots = h('div', { class: 'g-slots' }, [0, 1, 2].map((i) => {
+    const it = held[i];
+    return it
+      ? h('button', { class: 'g-slot full', type: 'button', title: `${it.name}. Click to remove.`, onclick: () => { u.items.splice(i, 1); persist(); render(); } }, pic(it.icon, it.name, 34))
+      : h('span', { class: 'g-slot' }, '+');
+  }));
+  const need = {};
+  for (const it of held) for (const k of it.components) need[k] = (need[k] || 0) + 1;
+  const needLine = held.length ? h('div', { class: 'g-need' }, Object.entries(need).map(([k, n]) => h('span', { class: 'need' }, pic((S.comp[k] || {}).icon, cname(k), 16, 'sq'), h('span', { text: `${n}× ${cname(k)}` })))) : null;
+
+  let body;
+  if (held.length >= MAX_ITEMS) {
+    const ctx = realCtx(c);
+    const full = enoughData(ctx) ? ctx.builds.find((b) => b[0].length === 3 && held.every((i) => b[0].includes(i.name))) : null;
+    body = h('p', { class: 'muted small', text: full ? `This exact build: avg place ${full[2].toFixed(2)} over ${full[1]} games${confText(full[1])} (${c.name} usually ${ctx.avg.toFixed(2)}).` : 'Complete. No recorded games with exactly this build.' });
+  } else {
+    body = h('ol', { class: 'g-list' }, g.rows.map((r) => h('li', null, h('button', {
+      class: 'g-row', type: 'button', title: `${r.it.name}\n${r.it.desc}`,
+      onclick: () => { if (!u.items.includes(r.it.id)) { u.items.push(r.it.id); persist(); render(); } },
+    },
+      pic(r.it.icon, r.it.name, 30),
+      h('span', { class: 'g-name' }, h('b', { text: r.it.name }), h('span', { class: 'recipe', text: r.it.components.map(cname).join(' + ') })),
+      r.share != null
+        ? h('span', { class: 'g-num' }, h('b', { text: pct(r.share) + ' built' }),
+            h('span', { class: 'dl ' + (r.gain > 0.05 ? 'up' : r.gain < -0.05 ? 'down' : ''), text: r.avg ? `place ${r.avg.toFixed(2)}` : '' }), r.n < 30 ? h('span', { class: 'recipe', text: 'few games' }) : null)
+        : h('span', { class: 'g-num' }, h('span', { class: 'dl up', text: signed(r.est, (x) => pct(x, 0)) }), h('span', { class: 'recipe', text: 'estimate' }))))));
+  }
+
+  const builds = (() => {
+    if (g.src !== 'real') return null;
+    const ctx = realCtx(c);
+    const list = buildsWith(ctx, held.map((i) => i.name), 5, 30, 'place').slice(0, 3);
+    if (!list.length || held.length >= MAX_ITEMS) return null;
+    return h('div', { class: 'g-builds' }, h('span', { class: 'muted small', text: held.length ? 'Best full builds with these:' : 'Best full builds:' }),
+      list.map((b) => h('button', { class: 'g-build', type: 'button', title: 'Use this build', onclick: () => { u.items = b.items.map((x) => (S.data.items.find((i) => i.name === x) || {}).id).filter(Boolean).slice(0, MAX_ITEMS); persist(); render(); } },
+        b.items.map((x) => { const it = S.itemByName[x]; return it ? pic(it.icon, it.name, 24) : null; }),
+        h('span', { text: `${b.avg.toFixed(2)} · ${b.n}g` }))));
+  })();
+
+  return h('article', { class: 'g-card' },
+    h('header', { class: 'g-head' },
+      pic(c.icon, c.name, 40),
+      h('div', { class: 'g-title' }, h('b', { text: c.name }), h('span', { class: 'muted small', text: g.avg ? `${g.src === 'real' ? 'avg place' : ''} ${g.avg.toFixed(2)}` : g.src === 'meta' ? 'MetaTFT data' : 'estimate' })),
+      slots),
+    needLine, body, builds,
+    h('p', { class: 'muted small g-basis', text: g.basis }));
+}
+
+function renderGuide() {
+  const box = $('#guide');
+  if (!box) return;
+  if (!S.team.length) { box.replaceChildren(h('p', { class: 'muted', text: 'Add units to your comp and the best items for each one show up here.' })); return; }
+  const order = [...S.team].sort((a, b) => (a.pos ?? 99) - (b.pos ?? 99));
+  box.replaceChildren(...order.map(guideCard).filter(Boolean));
+}
+
 function renderLab() {
   const box = $('#lab');
   const ref = S.ref;
@@ -877,6 +970,7 @@ function render() {
   renderPool();
   renderTeam();
   renderTraits();
+  renderGuide();
   renderLab();
   if (focus) {
     const el = document.querySelector(`[data-fk="${CSS.escape(focus)}"]`);
@@ -955,10 +1049,12 @@ async function boot() {
     S.data = data;
     S.champ = Object.fromEntries(data.champions.map((c) => [c.id, c]));
     S.item = Object.fromEntries(data.items.map((i) => [i.id, i]));
+    S.itemByName = Object.fromEntries(data.items.map((i) => [i.name, i]));
     S.trait = Object.fromEntries(data.traits.map((t) => [t.name, t]));
     S.comp = Object.fromEntries(data.components.map((k) => [k.id, k]));
 
     S.real = await loadRealStats();
+    try { const r = await fetch('config/metatft-items.json'); S.meta = r.ok ? await r.json() : null; } catch { S.meta = null; }
     if (S.real && !S.sortTouched) S.sort = 'real';
     S.rules = await fetch('config/traits.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
