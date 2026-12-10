@@ -2,7 +2,7 @@ import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
 import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, mainRole, confidence } from './realstats.js';
-import { loadBoards, fightAll, itemEffects, searchLayout, diagnose } from './simpanel.js';
+import { loadBoards, fightAll, itemEffects, searchLayout, diagnose, suggestChanges } from './simpanel.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -477,12 +477,14 @@ function guideCard(u) {
       ? h('ol', { class: 'g-list' }, shown.map((b) => {
           const its = b.items.map((x) => S.itemByName[x]).filter(Boolean);
           const cnt = {};
-          for (const it of its) if (!held.includes(it)) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1;
+          const left = [...held];
+          const haveIt = its.map((it) => { const i = left.indexOf(it); if (i >= 0) { left.splice(i, 1); return true; } return false; });
+          its.forEach((it, i) => { if (!haveIt[i]) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1; });
           const cls = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
           const worth = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
           return h('li', { class: 'g-row g-buildrow', title: its.map((i) => i.name).join(' + ') + (Object.keys(cnt).length ? '\nNeeds ' + Object.entries(cnt).map(([k, n]) => `${n}× ${cname(k)}`).join(', ') : '') + (b.n < 30 ? '\nFew games, treat as a hint' : '') },
-            h('span', { class: 'g-icons' }, its.map((it) => {
-              const have = held.includes(it);
+            h('span', { class: 'g-icons' }, its.map((it, i) => {
+              const have = haveIt[i];
               return h('button', { type: 'button', class: 'g-ic' + (have ? ' have' : ''), title: have ? `${it.name} (already on ${c.name})` : `Put ${it.name} on ${c.name}`,
                 onclick: () => { if (!have && u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } }, pic(it.icon, it.name, 34));
             })),
@@ -495,7 +497,7 @@ function guideCard(u) {
   } else {
     // no full builds known: show single items as small tiles (icon, share of builds, average placement)
     body = h('div', { class: 'g-tiles' }, g.rows.slice(0, 8).map((r) => h('button', { type: 'button', class: 'g-tile', title: `${r.it.name}\n${r.it.components.map(cname).join(' + ')}${g.src === 'calc' ? '\nCalculated estimate' : ''}`,
-      onclick: () => { if (!u.items.includes(r.it.id)) { u.items.push(r.it.id); persist(); render(); } } },
+      onclick: () => { if (u.items.length < MAX_ITEMS) { u.items.push(r.it.id); persist(); render(); } } },
       pic(r.it.icon, r.it.name, 34),
       h('b', { text: r.share != null ? pct(r.share, 0) : '~' }),
       h('span', { text: r.avg ? r.avg.toFixed(2) : '' }))));
@@ -562,10 +564,41 @@ async function runSim() {
   const team = simTeam();
   let res;
   try { res = fightAll(S.data, team, pool, { runs: 3, level: myLevel() }); } catch (e) { out.replaceChildren(h('p', { class: 'muted', text: 'The simulator could not run this board: ' + e.message })); btn.disabled = false; return; }
-  let dx = null;
-  try { dx = diagnose(S.data, team, pool, res, { level: myLevel() }); } catch { /* the rest still shows */ }
-  const diagBox = dx ? h('div', { class: 'sim-diag' }, h('h3', { class: 'h3', text: 'What holds this board back' }),
-    h('ul', null, dx.findings.slice(0, 4).map((f) => h('li', { class: 'dg-' + f.kind }, h('b', { text: f.title }), h('span', { text: f.text }))))) : null;
+  const diagBox = h('div', { class: 'sim-diag' });
+  const fillDiag = (dx) => {
+    const pt = (v) => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v * 100));
+    const cell = (v) => h('td', { class: Math.abs(v) > dx.noise ? (v > 0 ? 'up' : 'down') : 'flat', title: Math.abs(v) > dx.noise ? 'Clearly more than luck' : 'Within the range luck alone can move' }, pt(v));
+    const table = h('table', { class: 'sweep' },
+      h('thead', null, h('tr', null, h('th', { text: 'On every unit' }), ...dx.sweep.map((x) => h('th', { text: '+' + Math.round(x.boost * 100) + '%' })))),
+      h('tbody', null, h('tr', null, h('th', { text: 'More health' }), ...dx.sweep.map((x) => cell(x.hp))), h('tr', null, h('th', { text: 'More damage' }), ...dx.sweep.map((x) => cell(x.dmg)))));
+    const deepBtn = dx.deep ? null : h('button', { class: 'btn', type: 'button', text: 'Deeper test (about 30 s)', onclick: async () => {
+      deepBtn.disabled = true; deepBtn.textContent = 'Testing…';
+      try { fillDiag(await diagnose(S.data, team, pool, res, { level: myLevel(), deep: true })); } catch (e) { deepBtn.textContent = 'Test failed'; }
+    } });
+    diagBox.replaceChildren(h('h3', { class: 'h3', text: 'What holds this board back' }),
+      h('ul', null, dx.findings.slice(0, 4).map((f) => h('li', { class: 'dg-' + f.kind }, h('b', { text: f.title }), h('span', { text: f.text })))),
+      h('div', { class: 'sweep-box' }, h('p', { class: 'muted small', text: `Win rate change in points when every unit gets more health or more damage (${dx.fights} fights per step, ${dx.deep ? 'deep' : 'quick'} test). Green or red means clearly more than luck.` }), table, deepBtn));
+  };
+  try { fillDiag(await diagnose(S.data, team, pool, res, { level: myLevel() })); } catch { /* the rest still shows */ }
+  const sugBox = h('div', { class: 'sim-suggest' });
+  const sugBtn = h('button', { class: 'btn', type: 'button', text: 'Suggest changes', onclick: async () => {
+    sugBtn.disabled = true; sugBtn.textContent = 'Working…';
+    const r = await suggestChanges(S.data, team, pool, res, (f) => { sugBtn.textContent = `Working… ${Math.round(f * 100)}%`; }, { level: myLevel() });
+    sugBtn.remove();
+    const name = (n) => { const c = data0(n); return h('span', { class: 'sg-unit' }, c ? pic(c.icon, c.name, 24) : null, n); };
+    sugBox.replaceChildren(h('h3', { class: 'h3', text: 'Suggested changes' }),
+      r.picks.length ? h('ul', { class: 'sg-list' }, r.picks.map((p) => h('li', null,
+        h('span', { class: 'sg-what' }, p.out ? ['Swap ', name(p.out), ' for ', name(p.inn)] : ['Add ', name(p.inn)]),
+        h('b', { class: 'up', text: '+' + Math.round(p.gain * 100) + ' pts' }),
+        h('button', { class: 'btn', type: 'button', text: 'Apply', onclick: () => {
+          const champ = Object.values(S.champ).find((x) => x.name === p.inn); if (!champ) return;
+          if (p.out) { const u = S.team.find((x) => S.champ[x.id].name === p.out); if (u) { u.id = champ.id; u.star = p.unit ? p.unit.star : u.star; } }
+          else { addUnit(champ.id); const u = S.team.find((x) => x.id === champ.id); if (u && p.unit) u.star = p.unit.star; }
+          persist(); render(); flash('Applied. Simulate again to see the new result.');
+        } }))))
+        : h('p', { class: 'muted small', text: 'No small change clearly helps. This board is close to what its units can do.' }),
+      h('p', { class: 'muted small', text: `Only the weaker units are swapped (never your main damage dealer or 3-star units), items stay with the position, at most two changes. A hint, not a guarantee.` }));
+  } });
   const maxDealt = Math.max(...res.units.map((u) => u.dealt), 1);
   const sorted = [...res.boards].filter((b) => b.tier === 'top' || !b.tier).sort((a, b) => a.win - b.win);
   const row = (b) => h('li', null, h('span', { text: b.label }), h('b', { class: b.win >= 0.5 ? 'up' : 'down', text: Math.round(b.win * 100) + '%' }));
@@ -596,8 +629,8 @@ async function runSim() {
     h('div', { class: 'sim-rates' },
       h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards (3rd to 5th place)' })),
       h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against the boards that won (1st or 2nd)' }))),
-    h('div', { class: 'sim-btns' }, layBtn, effBtn)),
-  diagBox,
+    h('div', { class: 'sim-btns' }, sugBtn, layBtn, effBtn)),
+  diagBox, sugBox,
   h('div', { class: 'sim-cols' },
     h('div', null, h('h3', { class: 'h3', text: 'Damage dealt per fight' }),
       h('ul', { class: 'sim-bars' }, [...res.units].sort((a, b) => b.dealt - a.dealt).map((u) => { const c = data0(u.name); const w = (v) => (v / maxDealt * 100).toFixed(1) + '%'; const tot = u.dealt || 1; const ab = Math.round(u.bySource.ability / tot * 100);

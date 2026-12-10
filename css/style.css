@@ -449,3 +449,14 @@ input[type='search']::placeholder { color: var(--dim); }
 .sim-diag li.dg-tank,.sim-diag li.dg-damage,.sim-diag li.dg-both,.sim-diag li.dg-carry,.sim-diag li.dg-front{border-left-color:var(--loss)}
 .sim-diag li.dg-ok{border-left-color:var(--gain)}
 .sim-diag li.dg-items{border-left-color:var(--wisp)}
+
+.sweep-box{margin-top:10px}
+.sweep{border-collapse:collapse;font-size:.82rem;margin:6px 0 10px}
+.sweep th{font-weight:500;color:var(--dim);text-align:left;padding:3px 14px 3px 0}
+.sweep td{padding:3px 14px 3px 0;font-variant-numeric:tabular-nums;color:var(--dim)}
+.sweep td.up{color:var(--gain)}.sweep td.down{color:var(--loss)}
+.sim-suggest{margin:0 0 18px}
+.sg-list{list-style:none;margin:6px 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sg-list li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--moss-2);font-size:.88rem}
+.sg-what{flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sg-unit{display:inline-flex;align-items:center;gap:5px;font-weight:600}

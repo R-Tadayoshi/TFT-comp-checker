@@ -404,4 +404,13 @@ ok('stacking-per-attack items stack less on slow attackers', () => {
   });
 }
 
+{
+  const { buildsWith } = await import('../js/realstats.js');
+  ok('builds with two copies of one item need two in the build', () => {
+    const ctx = { n: 100, avg: 4, builds: [[['A', 'A', 'B'], 20, 3.8], [['A', 'B', 'C'], 30, 4]] };
+    assert.equal(buildsWith(ctx, ['A'], 5, 30).length, 2);
+    assert.deepEqual(buildsWith(ctx, ['A', 'A'], 5, 30).map((b) => b.items), [['A', 'A', 'B']]);
+  });
+}
+
 console.log(`\n${n} checks passed`);

@@ -112,12 +112,25 @@ export async function searchLayout(data, team, boards, onProgress, { tries = 28,
   return { team: best, before: start, after: bestScore, changed: best.some((u, i) => u.pos !== team[i].pos) };
 }
 
-// Why does this board win or lose? Runs the same fights with every unit 30% tankier, then with 30% more damage,
-// and reads the result together with how the fights went. Returns findings, most important first.
-export function diagnose(data, team, boards, res, { level = 9, runs = 2 } = {}) {
+// Why does this board win or lose? Runs the same fights with every unit tankier (+10% to +50% health), then again with
+// more damage, and reads the result together with how the fights went. Quick = fewer fights, deep = many more.
+// A gain counts as real only when it is bigger than what luck alone can move (95% range of the fights played).
+export async function diagnose(data, team, boards, res, { level = 9, deep = false, onProgress } = {}) {
+  const steps = deep ? [0.1, 0.2, 0.3, 0.4, 0.5] : [0.1, 0.3, 0.5];
+  const runs = deep ? 5 : 1;
   const base = fightAll(data, team, boards, { runs, level }).winRate;
-  const hp = fightAll(data, team, boards, { runs, level, boost: { hp: 0.3 } }).winRate - base;
-  const dmg = fightAll(data, team, boards, { runs, level, boost: { amp: 0.3 } }).winRate - base;
+  const fightsPlayed = boards.length * runs * 2;
+  const noise = 1.96 * Math.sqrt((2 * 0.25) / fightsPlayed);
+  const sweep = [];
+  let k = 0;
+  for (const b of steps) {
+    const hp = fightAll(data, team, boards, { runs, level, boost: { hp: b } }).winRate - base; await tick();
+    const dmg = fightAll(data, team, boards, { runs, level, boost: { amp: b } }).winRate - base; await tick();
+    sweep.push({ boost: b, hp, dmg });
+    if (onProgress) onProgress(++k / steps.length);
+  }
+  const at = sweep.find((x) => Math.abs(x.boost - 0.3) < 1e-9);
+  const hp = at.hp, dmg = at.dmg;
   const pts = (v) => Math.round(v * 100);
   const out = [];
   const units = [...res.units].sort((a, b) => b.dealt - a.dealt);
@@ -126,21 +139,70 @@ export function diagnose(data, team, boards, res, { level = 9, runs = 2 } = {}) 
   const total = res.units.reduce((s, u) => s + u.dealt, 0) || 1;
   const E = (res.enemy.physical + res.enemy.magic + res.enemy.true) || 1;
 
-  const big = 0.05;
-  if (base >= 0.8) out.push({ kind: 'ok', title: 'Strong against these boards', text: `It wins ${pts(base)}% of the fights, so there is little to fix here. Try a higher opponent level, or compare it with the boards that won.` });
+  const big = Math.max(0.05, noise);
+  if (base >= 0.8) out.push({ kind: 'ok', title: 'Strong against these boards', text: `It wins about ${pts(base)}% of the fights, so there is little to fix here. Try a higher opponent level, or compare it with the boards that won.` });
   else if (hp >= big && hp >= dmg) out.push({ kind: 'tank', title: 'Not tanky enough', text: `With 30% more health on every unit the win rate rises by ${pts(hp)} points, against ${pts(dmg)} for 30% more damage. Your team dies before it can deal its damage. Tankier front line, items that add health or armor and magic resist, or one more tank.` });
   else if (dmg >= big) out.push({ kind: 'damage', title: 'Not enough damage', text: `With 30% more damage the win rate rises by ${pts(dmg)} points, against ${pts(hp)} for 30% more health. Fights are lost because the other board survives. More damage items on your carries, or a second damage dealer.` });
-  else out.push({ kind: 'ok', title: 'Health and damage are in balance', text: `More health (${pts(hp)} points) or more damage (${pts(dmg)} points) barely changes the result. What limits this board is its traits and level, not its stats.` });
+  else out.push({ kind: 'ok', title: 'Health and damage are in balance', text: `More health (${pts(hp)} points) or more damage (${pts(dmg)} points) does not clearly change the result${deep ? '' : '. Run the deeper test to be sure'}. What limits this board is its traits and level, not its stats.` });
   if (base < 0.8 && hp >= big && dmg >= big && Math.min(hp, dmg) / Math.max(hp, dmg) > 0.6) out.push({ kind: 'both', title: 'Both would help', text: 'Both health and damage move the result, so the board is behind the opponents overall. Level up or add units before tuning items.' });
 
   if (carry && carry.survived < 0.5 && carry.dealt / total > 0.3) out.push({ kind: 'carry', title: `${carry.name} dies too often`, text: `It deals ${Math.round(carry.dealt / total * 100)}% of your damage and survives in only ${Math.round(carry.survived * 100)}% of fights. Move it further back, give it a survivability item, or put more tanks in front of it.` });
   if (carry && carry.dealt / total > 0.6) out.push({ kind: 'carry', title: 'All your damage comes from one unit', text: `${carry.name} deals ${Math.round(carry.dealt / total * 100)}% of the damage. A single target is easy for the opponent to kill or counter. A second damage source makes the board steadier.` });
   if (soak && soak.survived < 0.4 && soak.name !== (carry && carry.name)) out.push({ kind: 'front', title: `${soak.name} takes the hits and falls`, text: `It absorbs the most damage and survives in ${Math.round(soak.survived * 100)}% of fights. Give it more tank items (health, armor, magic resist).` });
-
   const slots = team.map((t) => ({ name: t.name, n: t.items.length })).filter((t) => units.slice(0, 3).some((u) => u.name === t.name) && t.n < 3);
   if (slots.length) out.push({ kind: 'items', title: 'Top damage dealers without full items', text: slots.map((t) => `${t.name} holds ${t.n} of 3 items`).join(', ') + '. See the best builds for each unit above.' });
+  if (res.enemy.magic / E > 0.6) out.push({ kind: 'info', title: 'Opponents deal mostly magic damage', text: `${Math.round(res.enemy.magic / E * 100)}% of the damage you take is magic. Magic resist on your front line helps more than armor.` });
+  else if (res.enemy.physical / E > 0.6) out.push({ kind: 'info', title: 'Opponents deal mostly physical damage', text: `${Math.round(res.enemy.physical / E * 100)}% of the damage you take is physical. Armor on your front line helps more than magic resist.` });
+  return { base, hp, dmg, noise, sweep, deep, fights: fightsPlayed, findings: out };
+}
 
-  if (E > 0 && res.enemy.magic / E > 0.6) out.push({ kind: 'info', title: 'Opponents deal mostly magic damage', text: `${Math.round(res.enemy.magic / E * 100)}% of the damage you take is magic. Magic resist on your front line helps more than armor.` });
-  else if (E > 0 && res.enemy.physical / E > 0.6) out.push({ kind: 'info', title: 'Opponents deal mostly physical damage', text: `${Math.round(res.enemy.physical / E * 100)}% of the damage you take is physical. Armor on your front line helps more than magic resist.` });
-  return { base, hp, dmg, findings: out };
+// Small adjustments to the comp: replaces one of the weaker units with another unit that shares traits with the board
+// (keeping its items, star level and place), or adds one when the board is below the level. Never touches the main
+// damage dealer or 3-star units, and proposes at most two changes. `champs` = data.champions.
+export async function suggestChanges(data, team, boards, res, onProgress, { level = 9 } = {}) {
+  const champ = new Map(data.champions.map((c) => [c.name, c]));
+  const have = new Set(team.map((t) => t.name));
+  const tally = new Map();
+  for (const t of team) for (const tr of (champ.get(t.name)?.traits || [])) tally.set(tr, (tally.get(tr) || 0) + 1);
+  const overlap = (c) => c.traits.reduce((s, tr) => s + (tally.get(tr) || 0), 0);
+  const starCap = (c) => (c.cost <= 2 ? 3 : c.cost <= 4 ? 2 : 1);
+  const carry = [...res.units].sort((a, b) => b.dealt - a.dealt)[0]?.name;
+  const weak = [...res.units].filter((u) => u.name !== carry && (team.find((t) => t.name === u.name)?.star || 1) < 3)
+    .sort((a, b) => (a.dealt + a.taken * 0.5) - (b.dealt + b.taken * 0.5)).slice(0, 3).map((u) => u.name);
+  const cands = data.champions.filter((c) => !have.has(c.name) && c.cost <= 4 && overlap(c) > 0).sort((a, b) => overlap(b) - overlap(a) || b.cost - a.cost).slice(0, 18);
+  const screen = boards.filter((_, i) => i % 2 === 0);
+  const score = (t, bs, runs) => fightAll(data, t, bs, { runs, level }).winRate;
+  const base = score(team, screen, 1);
+  const tried = [];
+  const total = weak.length * cands.length + (team.length < level ? cands.length : 0);
+  let k = 0;
+  for (const w of weak) {
+    for (const c of cands) {
+      const t = team.map((u) => (u.name === w ? { ...u, name: c.name, star: Math.min(u.star, starCap(c)) } : u));
+      tried.push({ out: w, inn: c.name, gain: score(t, screen, 1) - base, team: t });
+      if (onProgress) onProgress(++k / total);
+      await tick();
+    }
+  }
+  if (team.length < level) {
+    const taken = new Set(team.map((t) => t.pos));
+    const pos = [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13].find((p) => !taken.has(p));
+    for (const c of cands) {
+      const t = [...team, { name: c.name, star: Math.min(2, starCap(c)), items: [], pos }];
+      tried.push({ out: null, inn: c.name, gain: score(t, screen, 1) - base, team: t });
+      if (onProgress) onProgress(++k / total);
+      await tick();
+    }
+  }
+  // check the best few again on every board with more fights, so a lucky screen result does not get through
+  const full = score(team, boards, 3);
+  const finalists = tried.sort((a, b) => b.gain - a.gain).slice(0, 4).map((x) => ({ ...x, gain: score(x.team, boards, 3) - full }));
+  const picks = [];
+  for (const f of finalists.sort((a, b) => b.gain - a.gain)) {
+    if (f.gain < 0.04) continue;
+    if (picks.some((p) => p.out === f.out || p.inn === f.inn)) continue;
+    picks.push({ out: f.out, inn: f.inn, gain: f.gain, unit: f.team.find((u) => u.name === f.inn) });
+    if (picks.length >= 2) break;
+  }
+  return { base: full, picks };
 }
