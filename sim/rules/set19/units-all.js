@@ -280,7 +280,9 @@ export const unitsAll = {
     castTime: 1,
     cast(f, u, t) {
       u.leeLen = (u.leeLen || 1) + 1;
-      for (let i = 0; i < Math.min(u.leeLen, S(u, [2, 2, 99]) + (u.casts - 1)); i++) {
+      const moves = Math.min(u.leeLen, S(u, [2, 2, 99]) + (u.casts - 1));
+      u.castUntil = f.time + 0.5 * moves; // every move of the combo takes about half a second, during which he cannot act
+      for (let i = 0; i < moves; i++) {
         const c = t && t.alive ? t : f.nearest(u); if (!c) return;
         const move = i % 3;
         if (move === 0) { const d = S(u, [190, 300, 10560]) * ap(f, u) * adr(f, u); raw(f, u, c, d, 'physical'); for (const e of others(f, c, 2, u, c)) raw(f, u, e, d * 0.4, 'physical'); }
@@ -439,7 +441,7 @@ export const unitsAll = {
   }),
 
   Vi: B({
-    castTime: 1,
+    castTime: 2, // the fists slam 5 times while she holds the shield for 2 s
     cast(f, u, t) {
       shieldSelf(f, u, [300, 400, 500], 2);
       for (const a of f.allies(u, false).sort((a, b) => f.dist(u, a) - f.dist(u, b)).slice(0, S(u, [2, 2, 10]))) f.shield(u, a, S(u, [125, 165, 215]) * ap(f, u), 4);

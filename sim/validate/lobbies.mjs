@@ -99,6 +99,7 @@ function spearman(pred, real) {
 
 const files = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'index.json').slice(SKIP, SKIP + MAX);
 const resid = new Map();
+let pairSim = 0, pairBase = 0, pairs = 0, halfSim = 0, halfBase = 0, halves = 0;
 let simTop = 0, baseTop = 0, simSum = 0, baseSum = 0, n = 0, top1 = 0, top4 = 0, fights = 0, draws = 0, fightTime = 0;
 const t0 = Date.now();
 for (const f of files) {
@@ -123,6 +124,12 @@ for (const f of files) {
   simSum += rs; baseSum += rb; n++;
   // Harder test: order of the top 4 boards only (all of them reached the late game, so board cost says less).
   simTop += spearman(score.slice(0, 4), [1, 2, 3, 4]); baseTop += spearman(players.slice(0, 4).map(goldValue), [1, 2, 3, 4]);
+  // Pairs: for any two boards, does the one rated higher really place better? Halves: is a board in the right half (top 4 or bottom 4)?
+  const gv = players.map(goldValue);
+  for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) { pairs++; if (score[i] > score[j]) pairSim++; if (gv[i] > gv[j]) pairBase++; else if (gv[i] === gv[j]) pairBase += 0.5; }
+  const half = (arr) => { const order = arr.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]).map((x) => x[1]); const top = new Set(order.slice(0, 4)); return (i) => top.has(i); };
+  const hs = half(score), hb = half(gv);
+  for (let i = 0; i < 8; i++) { halves++; if (hs(i) === (i < 4)) halfSim++; if (hb(i) === (i < 4)) halfBase++; }
   const best = score.indexOf(Math.max(...score));
   if (real[best] === 1) top1++;
   if (real[best] <= 4) top4++;
@@ -130,6 +137,8 @@ for (const f of files) {
 }
 console.log(`\n${n} lobbies, ${RUNS} fights per pair, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 console.log(`rank correlation with real placements: simulator ${(simSum / n).toFixed(3)}, gold-value baseline ${(baseSum / n).toFixed(3)}`);
+console.log(`pairs ordered correctly (two boards from one lobby, which placed better): simulator ${(100 * pairSim / pairs).toFixed(1)}%, gold-value baseline ${(100 * pairBase / pairs).toFixed(1)}%`);
+console.log(`boards put in the right half (top 4 or bottom 4): simulator ${(100 * halfSim / halves).toFixed(1)}%, gold-value baseline ${(100 * halfBase / halves).toFixed(1)}%`);
 console.log(`top-4 boards only: simulator ${(simTop / n).toFixed(3)}, gold-value baseline ${(baseTop / n).toFixed(3)}`);
 console.log(`fights: ${fights}, reaching the time limit ${(100 * draws / fights).toFixed(0)}%, average length ${(fightTime / fights).toFixed(1)} s`);
 console.log(`simulator's strongest board finished 1st in ${top1}/${n}, top 4 in ${top4}/${n}`);
