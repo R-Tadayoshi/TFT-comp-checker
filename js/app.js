@@ -1,8 +1,8 @@
 import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
-import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, mainRole, confidence } from './realstats.js';
-import { loadBoards, fightAll, itemEffects, searchLayout, diagnose, suggestChanges } from './simpanel.js';
+import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, mainRole } from './realstats.js';
+import { createSimView } from './simview.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -29,12 +29,7 @@ function h(tag, props, ...kids) {
   return el;
 }
 
-const f0 = (v) => Math.round(v).toLocaleString('en-US');
-const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString('en-US');
-const f2 = (v) => v.toFixed(2);
 const pct = (v, d = 0) => (v * 100).toFixed(d) + '%';
-const sign = (v) => (v > 0 ? '+' : v < 0 ? '−' : '');
-const signed = (v, fmt) => sign(v) + fmt(Math.abs(v));
 
 function pic(url, label, size = 44, cls = '') {
   const w = h('span', { class: ('pic ' + cls).trim(), '--s': size + 'px' });
@@ -64,14 +59,13 @@ const KEY = 'tft-comp-lab:v1';
 const S = {
   data: null, champ: {}, item: {}, trait: {}, comp: {},
   team: [], cap: 9,
-  ref: null,                 // unit shown in the item lab: { id, star, items[], mode? }
-  edit: 'A', slot: 0, B: [], compare: false,
-  sort: 'score', sortTouched: false, real: null, itemQ: '', have: {}, showAll: false,
+  ref: null,                 // the selected unit: { id, star, items[], mode? }
+  real: null,
   filters: { q: '', cost: 0, trait: '' },
-  builds: null, computing: false,
   rules: {}, tinfo: null, traitsOn: true,
 };
 let dragging = null; // { kind: 'pool' | 'unit', id }
+const sim = createSimView({ S, h, $, pic, persist, render, addUnit, flash });
 
 /* ───────────── persistence & share link ───────────── */
 
@@ -109,6 +103,11 @@ function loadMyComp(key) {
   if (!def) return;
   const byName = (list, n) => Object.values(list).find((x) => x.name === n);
   const team = def.units.map((n) => { const c = byName(S.champ, n); return c ? { id: c.id, star: n === 'Kayle' ? 3 : 2, items: [] } : null; }).filter(Boolean);
+  // default places: front line on the top row from the middle out, back line on the bottom row from the corners in
+  const isFront = (u) => { const c = S.champ[u.id]; return c.stats.range <= 1 || /Tank|Fighter/.test(c.role || ''); };
+  const FRONT = [3, 2, 4, 1, 5, 0, 6], BACK = [0, 6, 1, 5, 2, 4, 3];
+  let f = 0, b = 0;
+  for (const u of team) u.pos = isFront(u) ? FRONT[f++ % 7] : 3 * COLS + BACK[b++ % 7];
   S.team = cleanTeam(team);
   S.cap = Math.max(def.cap, S.team.length);
   S.ref = S.team.find((u) => u.id === (byName(S.champ, key === 'kayle' ? 'Kayle' : 'Zeri') || {}).id) || S.team[0] || S.ref;
@@ -125,7 +124,7 @@ function cleanTeam(list) {
     out.push({
       id: u.id,
       star: Math.min(3, Math.max(1, u.star | 0 || 2)),
-      items: (u.items || []).filter((id) => S.item[id]).filter((id, i, a) => a.indexOf(id) === i).slice(0, MAX_ITEMS),
+      items: (u.items || []).filter((id) => S.item[id]).slice(0, MAX_ITEMS),
       mode: MODES[u.mode] ? u.mode : undefined,
       pos: Number.isInteger(u.pos) && u.pos >= 0 && u.pos < SIZE ? u.pos : undefined,
     });
@@ -177,10 +176,6 @@ function flash(msg) {
 
 function inspect(ref) {
   S.ref = ref;
-  S.edit = 'A';
-  S.slot = Math.min(ref.items.length, MAX_ITEMS - 1);
-  S.B = [];
-  S.builds = null;
   render();
 }
 
@@ -224,7 +219,6 @@ function removeUnit(u) {
   render();
 }
 
-function currentArr() { return S.edit === 'A' ? S.ref.items : S.B; }
 
 
 
@@ -302,7 +296,7 @@ function hexCell(pos, u) {
   }
   const c = S.champ[u.id];
   const sel = S.ref === u;
-  const nextStar = () => { u.star = (u.star % 3) + 1; S.builds = null; persist(); render(); };
+  const nextStar = () => { u.star = (u.star % 3) + 1; persist(); render(); };
   const main = press(h('div', {
     class: 'hin', role: 'button', tabindex: '0', 'aria-pressed': String(sel), 'data-fk': 'unit:' + u.id,
     title: `${c.name} · ${c.traits.join(', ')}`,
@@ -480,7 +474,6 @@ function guideCard(u) {
           const left = [...held];
           const haveIt = its.map((it) => { const i = left.indexOf(it); if (i >= 0) { left.splice(i, 1); return true; } return false; });
           its.forEach((it, i) => { if (!haveIt[i]) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1; });
-          const cls = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
           const worth = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
           return h('li', { class: 'g-row g-buildrow', title: its.map((i) => i.name).join(' + ') + (Object.keys(cnt).length ? '\nNeeds ' + Object.entries(cnt).map(([k, n]) => `${n}× ${cname(k)}`).join(', ') : '') + (b.n < 30 ? '\nFew games, treat as a hint' : '') },
             h('span', { class: 'g-icons' }, its.map((it, i) => {
@@ -502,7 +495,6 @@ function guideCard(u) {
       h('b', { text: r.share != null ? pct(r.share, 0) : '~' }),
       h('span', { text: r.avg ? r.avg.toFixed(2) : '' }))));
   }
-  const builds = null;
 
   return h('article', { class: 'g-card' },
     h('header', { class: 'g-head' },
@@ -533,6 +525,8 @@ function render() {
   renderTeam();
   renderTraits();
   renderGuide();
+  const simOut = $('#sim-out');
+  if (simOut && (!simOut.children.length || simOut.classList.contains('idle'))) sim.idle();
   if (focus) {
     const el = document.querySelector(`[data-fk="${CSS.escape(focus)}"]`);
     if (el) { el.focus({ preventScroll: true }); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); }
@@ -542,119 +536,6 @@ function render() {
 
 /* ───────────── simulated fights ───────────── */
 
-function simTeam() {
-  return S.team.map((u) => ({ name: S.champ[u.id].name, star: u.star, items: u.items.map((id) => S.item[id]).filter(Boolean).map((i) => i.name), pos: u.pos ?? 0 }));
-}
-
-// A small picture of an opponent board: front row on top, icons with the star level.
-function boardView(units) {
-  const at = (r, c) => units.find((u) => u.row === r && u.col === c);
-  const cell = (r, c) => { const u = at(r, c); const ch = u ? data0(u.name) : null;
-    return h('span', { class: 'mini-hex' + (ch ? ' on' : ''), title: u ? `${u.name} ${'★'.repeat(u.star)}${u.items.length ? '\n' + u.items.join(', ') : ''}` : '' }, ch ? pic(ch.icon, ch.name, 26) : null, u ? h('i', { class: 'mini-star', text: '★'.repeat(u.star) }) : null, u && u.items.length ? h('i', { class: 'mini-items', text: String(u.items.length) }) : null); };
-  return h('div', { class: 'opp-board' }, h('div', { class: 'mini-board' }, [0, 1, 2, 3].map((r) => h('div', { class: 'mini-row' + (r % 2 ? ' odd' : '') }, [0, 1, 2, 3, 4, 5, 6].map((c) => cell(r, c))))),
-    h('p', { class: 'muted small', text: 'Front row on top. Stars under each unit, number of items in the corner. Positions are a guess.' }));
-}
-const myLevel = () => Math.min(10, Math.max(1, S.team.length));
-const oppLevel = () => S.simLevel || Math.min(9, Math.max(3, myLevel()));
-async function runSim() {
-  const out = $('#sim-out'), btn = $('#sim-run');
-  if (!S.team.length) { out.replaceChildren(h('p', { class: 'muted', text: 'Add units to your comp first.' })); return; }
-  if (!S.boards) S.boards = await loadBoards();
-  const all = S.boards;
-  if (!all || !all.length) { out.replaceChildren(h('p', { class: 'muted', text: 'The opponent boards are not available yet (they are built with the nightly data).' })); return; }
-  const lv = oppLevel();
-  const pool = all.filter((b) => (b.level || 9) === lv);
-  if (!pool.length) { out.replaceChildren(h('p', { class: 'muted', text: `No level ${lv} boards yet.` })); return; }
-  const levelBar = h('div', { class: 'sim-level' }, h('span', { class: 'muted small', text: `Your board: level ${myLevel()}. Fight boards at level` }),
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Opponent level' }, [3, 4, 5, 6, 7, 8, 9].map((n) => h('button', { type: 'button', 'aria-pressed': String(lv === n), text: String(n), onclick: () => { S.simLevel = n; runSim(); } }))));
-  btn.disabled = true; out.replaceChildren(levelBar, h('p', { class: 'muted', text: 'Simulating…' }));
-  await new Promise((r) => setTimeout(r, 30));
-  const team = simTeam();
-  let res;
-  try { res = fightAll(S.data, team, pool, { runs: 3, level: myLevel() }); } catch (e) { out.replaceChildren(h('p', { class: 'muted', text: 'The simulator could not run this board: ' + e.message })); btn.disabled = false; return; }
-  const diagBox = h('div', { class: 'sim-diag' });
-  const fillDiag = (dx) => {
-    const pt = (v) => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v * 100));
-    const cell = (v) => h('td', { class: Math.abs(v) > dx.noise ? (v > 0 ? 'up' : 'down') : 'flat', title: Math.abs(v) > dx.noise ? 'Clearly more than luck' : 'Within the range luck alone can move' }, pt(v));
-    const table = h('table', { class: 'sweep' },
-      h('thead', null, h('tr', null, h('th', { text: 'On every unit' }), ...dx.sweep.map((x) => h('th', { text: '+' + Math.round(x.boost * 100) + '%' })))),
-      h('tbody', null, h('tr', null, h('th', { text: 'More health' }), ...dx.sweep.map((x) => cell(x.hp))), h('tr', null, h('th', { text: 'More damage' }), ...dx.sweep.map((x) => cell(x.dmg)))));
-    const deepBtn = dx.deep ? null : h('button', { class: 'btn', type: 'button', text: 'Deeper test (about 30 s)', onclick: async () => {
-      deepBtn.disabled = true; deepBtn.textContent = 'Testing…';
-      try { fillDiag(await diagnose(S.data, team, pool, res, { level: myLevel(), deep: true })); } catch (e) { deepBtn.textContent = 'Test failed'; }
-    } });
-    diagBox.replaceChildren(h('h3', { class: 'h3', text: 'What holds this board back' }),
-      h('ul', null, dx.findings.slice(0, 4).map((f) => h('li', { class: 'dg-' + f.kind }, h('b', { text: f.title }), h('span', { text: f.text })))),
-      h('div', { class: 'sweep-box' }, h('p', { class: 'muted small', text: `Win rate change in points when every unit gets more health or more damage (${dx.fights} fights per step, ${dx.deep ? 'deep' : 'quick'} test). Green or red means clearly more than luck.` }), table, deepBtn));
-  };
-  try { fillDiag(await diagnose(S.data, team, pool, res, { level: myLevel() })); } catch { /* the rest still shows */ }
-  const sugBox = h('div', { class: 'sim-suggest' });
-  const sugBtn = h('button', { class: 'btn', type: 'button', text: 'Suggest changes', onclick: async () => {
-    sugBtn.disabled = true; sugBtn.textContent = 'Working…';
-    const r = await suggestChanges(S.data, team, pool, res, (f) => { sugBtn.textContent = `Working… ${Math.round(f * 100)}%`; }, { level: myLevel() });
-    sugBtn.remove();
-    const name = (n) => { const c = data0(n); return h('span', { class: 'sg-unit' }, c ? pic(c.icon, c.name, 24) : null, n); };
-    sugBox.replaceChildren(h('h3', { class: 'h3', text: 'Suggested changes' }),
-      r.picks.length ? h('ul', { class: 'sg-list' }, r.picks.map((p) => h('li', null,
-        h('span', { class: 'sg-what' }, p.out ? ['Swap ', name(p.out), ' for ', name(p.inn)] : ['Add ', name(p.inn)]),
-        h('b', { class: 'up', text: '+' + Math.round(p.gain * 100) + ' pts' }),
-        h('button', { class: 'btn', type: 'button', text: 'Apply', onclick: () => {
-          const champ = Object.values(S.champ).find((x) => x.name === p.inn); if (!champ) return;
-          if (p.out) { const u = S.team.find((x) => S.champ[x.id].name === p.out); if (u) { u.id = champ.id; u.star = p.unit ? p.unit.star : u.star; } }
-          else { addUnit(champ.id); const u = S.team.find((x) => x.id === champ.id); if (u && p.unit) u.star = p.unit.star; }
-          persist(); render(); flash('Applied. Simulate again to see the new result.');
-        } }))))
-        : h('p', { class: 'muted small', text: 'No small change clearly helps. This board is close to what its units can do.' }),
-      h('p', { class: 'muted small', text: `Only the weaker units are swapped (never your main damage dealer or 3-star units), items stay with the position, at most two changes. A hint, not a guarantee.` }));
-  } });
-  const maxDealt = Math.max(...res.units.map((u) => u.dealt), 1);
-  const sorted = [...res.boards].filter((b) => b.tier === 'top' || !b.tier).sort((a, b) => a.win - b.win);
-  const row = (b) => h('li', { class: 'sim-board' }, h('details', null,
-    h('summary', null, h('span', { text: b.label + (b.tier === 'top' ? ' · strong' : '') }), h('b', { class: b.win >= 0.5 ? 'up' : 'down', text: Math.round(b.win * 100) + '%' })),
-    boardView(b.board.units)));
-  const allBoards = h('details', { class: 'sim-all' }, h('summary', { text: `All ${res.boards.length} boards` }), h('ul', { class: 'sim-list' }, [...res.boards].sort((a, b) => a.win - b.win).map(row)));
-  const effectBox = h('div', { class: 'sim-effects' });
-  const effBtn = h('button', { class: 'btn', type: 'button', text: 'What do my items add?', onclick: async () => {
-    effBtn.disabled = true; effBtn.textContent = 'Working…';
-    const r = await itemEffects(S.data, team, pool, (f) => { effBtn.textContent = `Working… ${Math.round(f * 100)}%`; }, { runs: 2, level: myLevel() });
-    effBtn.remove();
-    effectBox.replaceChildren(h('h3', { class: 'h3', text: 'Win rate added by each item' }),
-      r.effects.length ? h('ul', { class: 'sim-list' }, r.effects.map((e) => { const it = S.itemByName[e.item]; return h('li', null, it ? pic(it.icon, it.name, 24) : null, h('span', { text: e.unit }), h('b', { class: e.gain >= 0 ? 'up' : 'down', text: (e.gain >= 0 ? '+' : '−') + Math.abs(Math.round(e.gain * 100)) + ' pts' })); })) : h('p', { class: 'muted small', text: 'No items on your board yet.' }),
-      h('p', { class: 'muted small', text: 'Each line is the drop in win rate when that one item is taken off. Differences of 1 or 2 points are noise.' }));
-  } });
-  const layoutBox = h('div', { class: 'sim-layout' });
-  const layBtn = h('button', { class: 'btn', type: 'button', text: 'Try other positions', onclick: async () => {
-    layBtn.disabled = true; layBtn.textContent = 'Working…';
-    const r = await searchLayout(S.data, team, pool, (f) => { layBtn.textContent = `Working… ${Math.round(f * 100)}%`; }, { level: myLevel() });
-    layBtn.remove();
-    const gain = Math.round((r.after - r.before) * 100);
-    if (!r.changed || gain < 2) { layoutBox.replaceChildren(h('h3', { class: 'h3', text: 'Positions' }), h('p', { class: 'muted small', text: 'No clearly better layout found. Yours holds up.' })); return; }
-    const cell = (row, col) => { const u = r.team.find((x) => x.pos === row * COLS + col); const c = u ? data0(u.name) : null; return h('span', { class: 'mini-hex' + (c ? ' on' : ''), title: u ? u.name : '' }, c ? pic(c.icon, c.name, 26) : null); };
-    layoutBox.replaceChildren(h('h3', { class: 'h3', text: 'Better positions' }),
-      h('p', { class: 'small', text: `About ${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}% win rate. Top row is the front.` }),
-      h('div', { class: 'mini-board' }, [0, 1, 2, 3].map((row) => h('div', { class: 'mini-row' + (row % 2 ? ' odd' : '') }, [0, 1, 2, 3, 4, 5, 6].map((col) => cell(row, col))))),
-      h('button', { class: 'btn', type: 'button', text: 'Use this layout', onclick: () => { r.team.forEach((u, i) => { if (S.team[i]) S.team[i].pos = u.pos; }); persist(); render(); layoutBox.replaceChildren(h('p', { class: 'muted small', text: 'Layout applied to your board.' })); } }),
-      h('p', { class: 'muted small', text: 'A search over a few dozen layouts, not every one. Treat it as a hint.' }));
-  } });
-  out.replaceChildren(levelBar, h('div', { class: 'sim-top' },
-    h('div', { class: 'sim-rates' },
-      h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards' })),
-      h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against strong boards' }))),
-    h('div', { class: 'sim-btns' }, sugBtn, layBtn, effBtn)),
-  diagBox, sugBox,
-  h('div', { class: 'sim-cols' },
-    h('div', null, h('h3', { class: 'h3', text: 'Damage dealt per fight' }),
-      h('ul', { class: 'sim-bars' }, [...res.units].sort((a, b) => b.dealt - a.dealt).map((u) => { const c = data0(u.name); const w = (v) => (v / maxDealt * 100).toFixed(1) + '%'; const tot = u.dealt || 1; const ab = Math.round(u.bySource.ability / tot * 100);
-        return h('li', { title: `${u.name}: ${Math.round(u.byType.physical)} physical, ${Math.round(u.byType.magic)} magic, ${Math.round(u.byType.true)} true. ${ab}% from its ability.` }, c ? pic(c.icon, c.name, 24) : null,
-          h('span', { class: 'bar' }, h('i', { class: 'dp', style: `width:${w(u.byType.physical)}` }), h('i', { class: 'dm', style: `width:${w(u.byType.magic)}` }), h('i', { class: 'dt', style: `width:${w(u.byType.true)}` })),
-          h('b', { text: Math.round(u.dealt).toLocaleString() }), h('small', { class: 'muted', text: ab + '% ability' })); })),
-      h('p', { class: 'sim-legend muted small' }, h('i', { class: 'dp' }), ' Physical ', h('i', { class: 'dm' }), ' Magic ', h('i', { class: 'dt' }), ' True')),
-    h('div', null, h('h3', { class: 'h3', text: 'Hardest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(0, 5).map(row)),
-      h('h3', { class: 'h3', text: 'Easiest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(-3).reverse().map(row)), allBoards)),
-  layoutBox, effectBox);
-  btn.disabled = false;
-}
-const data0 = (name) => S.data.champions.find((c) => c.name === name);
 
 /* ───────────── boot ───────────── */
 
@@ -678,7 +559,7 @@ function setupControls() {
 
   const tg = $('#traits-on');
   tg.checked = S.traitsOn;
-  tg.addEventListener('change', () => { S.traitsOn = tg.checked; S.builds = null; persist(); render(); });
+  tg.addEventListener('change', () => { S.traitsOn = tg.checked; persist(); render(); });
 
   // dropping a unit on the champion list takes it off the board
   const pool = $('.pool');
@@ -693,7 +574,7 @@ function setupControls() {
     if (u) removeUnit(u);
   });
 
-  $('#sim-run').addEventListener('click', runSim);
+  $('#sim-run').addEventListener('click', sim.run);
   $('#btn-share').addEventListener('click', async () => {
     persist();
     try { await navigator.clipboard.writeText(location.href); flash('Link copied. It holds your whole comp.'); }
@@ -719,7 +600,7 @@ async function boot() {
   retry.hidden = true;
   msg.textContent = 'Loading the current set…';
   try {
-    const { data, from } = await loadData((got, total) => {
+    const { data } = await loadData((got, total) => {
       bar.hidden = false;
       const mb = (got / 1048576).toFixed(1);
       sub.textContent = total ? `Downloading game data: ${mb} of ${(total / 1048576).toFixed(0)} MB. Only the first visit is slow.` : `Downloading game data: ${mb} MB. Only the first visit is slow.`;
@@ -734,12 +615,10 @@ async function boot() {
 
     S.real = await loadRealStats();
     try { const r = await fetch('config/metatft-items.json'); S.meta = r.ok ? await r.json() : null; } catch { S.meta = null; }
-    if (S.real && !S.sortTouched) S.sort = 'real';
     S.rules = await fetch('config/traits.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
 
     restore();
     S.ref = S.team[0] || { id: (data.champions.find((c) => c.cost === 4) || data.champions[0]).id, star: 2, items: [] };
-    S.slot = Math.min(S.ref.items.length, MAX_ITEMS - 1);
 
     const m = data.meta;
     const badge = $('#set-badge');

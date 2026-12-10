@@ -140,7 +140,7 @@ export async function diagnose(data, team, boards, res, { level = 9, deep = fals
   const E = (res.enemy.physical + res.enemy.magic + res.enemy.true) || 1;
 
   const big = Math.max(0.05, noise);
-  if (base >= 0.8) out.push({ kind: 'ok', title: 'Strong against these boards', text: `It wins about ${pts(base)}% of the fights, so there is little to fix here. Try a higher opponent level, or compare it with the boards that won.` });
+  if (base >= 0.8) out.push({ kind: 'ok', title: 'Strong against these boards', text: `It wins about ${pts(res.winRate)}% of the fights, so there is little to fix here. Try a higher opponent level, or compare it with the boards that won.` });
   else if (hp >= big && hp >= dmg) out.push({ kind: 'tank', title: 'Not tanky enough', text: `With 30% more health on every unit the win rate rises by ${pts(hp)} points, against ${pts(dmg)} for 30% more damage. Your team dies before it can deal its damage. Tankier front line, items that add health or armor and magic resist, or one more tank.` });
   else if (dmg >= big) out.push({ kind: 'damage', title: 'Not enough damage', text: `With 30% more damage the win rate rises by ${pts(dmg)} points, against ${pts(hp)} for 30% more health. Fights are lost because the other board survives. More damage items on your carries, or a second damage dealer.` });
   else out.push({ kind: 'ok', title: 'Health and damage are in balance', text: `More health (${pts(hp)} points) or more damage (${pts(dmg)} points) does not clearly change the result${deep ? '' : '. Run the deeper test to be sure'}. What limits this board is its traits and level, not its stats.` });

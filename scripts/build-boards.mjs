@@ -22,10 +22,10 @@ function itemName(id) {
 
 function place(units) {
   const front = units.filter((u) => /Tank|Fighter/.test(u.role) || u.range <= 1), back = units.filter((u) => !front.includes(u));
-  const cols = [3, 2, 4, 1, 5, 0, 6];
+  const cols = [3, 2, 4, 1, 5, 0, 6], backCols = [0, 6, 1, 5, 2, 4, 3]; // the back line fills the corners first
   const out = [];
   front.forEach((u, i) => out.push({ ...u, row: i < 7 ? 0 : 1, col: cols[i % 7] }));
-  back.forEach((u, i) => out.push({ ...u, row: i < 7 ? 3 : 2, col: cols[(i + 3) % 7] }));
+  back.forEach((u, i) => out.push({ ...u, row: i < 7 ? 3 : 2, col: backCols[i % 7] }));
   return out.map(({ role, range, ...u }) => u);
 }
 
