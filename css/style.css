@@ -440,3 +440,12 @@ input[type='search']::placeholder { color: var(--dim); }
 .sim-legend { display:flex; align-items:center; gap:6px; margin:-6px 0 12px; }
 .sim-legend i { display:inline-block; width:10px; height:10px; border-radius:3px; }
 .sim-level { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:10px 0 14px; }
+
+.sim-diag{margin:4px 0 18px}
+.sim-diag ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sim-diag li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:10px;background:var(--moss-2);border-left:3px solid var(--lichen);font-size:.85rem}
+.sim-diag li b{font-weight:600}
+.sim-diag li span{color:var(--dim);line-height:1.4}
+.sim-diag li.dg-tank,.sim-diag li.dg-damage,.sim-diag li.dg-both,.sim-diag li.dg-carry,.sim-diag li.dg-front{border-left-color:var(--loss)}
+.sim-diag li.dg-ok{border-left-color:var(--gain)}
+.sim-diag li.dg-items{border-left-color:var(--wisp)}

@@ -2,7 +2,7 @@ import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
 import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, mainRole, confidence } from './realstats.js';
-import { loadBoards, fightAll, itemEffects, searchLayout } from './simpanel.js';
+import { loadBoards, fightAll, itemEffects, searchLayout, diagnose } from './simpanel.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -562,6 +562,10 @@ async function runSim() {
   const team = simTeam();
   let res;
   try { res = fightAll(S.data, team, pool, { runs: 3, level: myLevel() }); } catch (e) { out.replaceChildren(h('p', { class: 'muted', text: 'The simulator could not run this board: ' + e.message })); btn.disabled = false; return; }
+  let dx = null;
+  try { dx = diagnose(S.data, team, pool, res, { level: myLevel() }); } catch { /* the rest still shows */ }
+  const diagBox = dx ? h('div', { class: 'sim-diag' }, h('h3', { class: 'h3', text: 'What holds this board back' }),
+    h('ul', null, dx.findings.slice(0, 4).map((f) => h('li', { class: 'dg-' + f.kind }, h('b', { text: f.title }), h('span', { text: f.text }))))) : null;
   const maxDealt = Math.max(...res.units.map((u) => u.dealt), 1);
   const sorted = [...res.boards].filter((b) => b.tier === 'top' || !b.tier).sort((a, b) => a.win - b.win);
   const row = (b) => h('li', null, h('span', { text: b.label }), h('b', { class: b.win >= 0.5 ? 'up' : 'down', text: Math.round(b.win * 100) + '%' }));
@@ -593,6 +597,7 @@ async function runSim() {
       h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards (3rd to 5th place)' })),
       h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against the boards that won (1st or 2nd)' }))),
     h('div', { class: 'sim-btns' }, layBtn, effBtn)),
+  diagBox,
   h('div', { class: 'sim-cols' },
     h('div', null, h('h3', { class: 'h3', text: 'Damage dealt per fight' }),
       h('ul', { class: 'sim-bars' }, [...res.units].sort((a, b) => b.dealt - a.dealt).map((u) => { const c = data0(u.name); const w = (v) => (v / maxDealt * 100).toFixed(1) + '%'; const tot = u.dealt || 1; const ab = Math.round(u.bySource.ability / tot * 100);
