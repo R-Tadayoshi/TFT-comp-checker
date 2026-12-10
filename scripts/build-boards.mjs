@@ -52,13 +52,37 @@ for (const f of readdirSync(DIR).filter((x) => x.endsWith('.json') && !/^(index|
   }
 }
 const boards = [];
-for (const lvl of [6, 7, 8, 9]) {
+for (const lvl of [7, 8, 9]) {
   const min = lvl >= 8 ? 6 : 4;
   for (const g of [...groups.values()].filter((x) => x.level === lvl && x.count >= min).sort((a, b) => b.count - a.count).slice(0, lvl >= 8 ? 30 : 20)) {
     const pick = (lo, hi) => g.boards.filter((b) => b.p >= lo && b.p <= hi).sort((a, b) => a.p - b.p || b.items - a.items)[0];
     const top = pick(1, 2), mid = pick(3, 5);
     if (top) boards.push({ level: lvl, label: g.label, tier: 'top', count: g.count, units: place(top.units) });
     if (mid) boards.push({ level: lvl, label: g.label, tier: 'mid', count: g.count, units: place(mid.units) });
+  }
+}
+
+// Levels 3 to 6: the data only has each player's final board, so real early boards do not exist. These are built from the
+// most common late comps by keeping their cheaper units (cost, star level and item count limited as in a normal game).
+const byName = new Map(data.champions.map((c) => [c.name, c]));
+const CAP = { 3: 2, 4: 3, 5: 3, 6: 4 };
+const starFor = (cost, lvl) => (cost === 1 ? (lvl >= 4 ? 2 : 1) : cost === 2 ? (lvl >= 5 ? 2 : 1) : cost === 3 && lvl >= 6 ? 2 : 1);
+const itemsFor = (lvl) => (lvl >= 6 ? 2 : lvl >= 5 ? 1 : 0);
+const seenLabel = new Set();
+for (const g of [...groups.values()].filter((x) => x.level >= 8).sort((a, b) => b.count - a.count)) {
+  if (seenLabel.has(g.label) || seenLabel.size >= 20) continue;
+  seenLabel.add(g.label);
+  const pick = (lo, hi) => g.boards.filter((b) => b.p >= lo && b.p <= hi).sort((a, b) => a.p - b.p || b.items - a.items)[0];
+  for (const [tier, src] of [['top', pick(1, 2)], ['mid', pick(3, 5)]]) {
+    if (!src) continue;
+    for (const lvl of [3, 4, 5, 6]) {
+      const cheap = src.units.filter((u) => (byName.get(u.name)?.cost || 9) <= CAP[lvl])
+        .sort((a, b) => (b.items.length - a.items.length) || ((byName.get(b.name)?.cost || 0) - (byName.get(a.name)?.cost || 0)))
+        .slice(0, lvl)
+        .map((u) => ({ ...u, star: starFor(byName.get(u.name).cost, lvl), items: u.items.slice(0, itemsFor(lvl)), extraTraits: [] }));
+      if (cheap.length < Math.max(2, lvl - 1)) continue;
+      boards.push({ level: lvl, label: g.label, tier, count: g.count, built: true, units: place(cheap) });
+    }
   }
 }
 writeFileSync(OUT, JSON.stringify({ generated: new Date().toISOString().slice(0, 10), boards }));

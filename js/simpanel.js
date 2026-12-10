@@ -40,7 +40,7 @@ function theirs(data, board, budget, flip = false) {
 export function fightAll(data, team, boards, { runs = 3, level = 9, boost = null } = {}) {
   const enemy = { physical: 0, magic: 0, true: 0 }; let fights = 0;
   const rows = [];
-  const budget = Math.max(3, team.reduce((s, u) => s + u.items.length, 0));
+  const budget = Math.max(level >= 7 ? 3 : 0, team.reduce((s, u) => s + u.items.length, 0));
   let wins = 0, total = 0;
   const per = new Map();
   const tiers = {};
@@ -59,7 +59,7 @@ export function fightAll(data, team, boards, { runs = 3, level = 9, boost = null
         per.set(u.name, p);
       }
     }
-    rows.push({ label: b.label, tier: b.tier, count: b.count, win: w / n });
+    rows.push({ label: b.label, tier: b.tier, count: b.count, win: w / n, board: b });
     tiers[b.tier] = tiers[b.tier] || { w: 0, n: 0 }; tiers[b.tier].w += w; tiers[b.tier].n += n;
     wins += w; total += n;
   });

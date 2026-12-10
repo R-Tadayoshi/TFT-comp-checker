@@ -546,8 +546,16 @@ function simTeam() {
   return S.team.map((u) => ({ name: S.champ[u.id].name, star: u.star, items: u.items.map((id) => S.item[id]).filter(Boolean).map((i) => i.name), pos: u.pos ?? 0 }));
 }
 
+// A small picture of an opponent board: front row on top, icons with the star level.
+function boardView(units) {
+  const at = (r, c) => units.find((u) => u.row === r && u.col === c);
+  const cell = (r, c) => { const u = at(r, c); const ch = u ? data0(u.name) : null;
+    return h('span', { class: 'mini-hex' + (ch ? ' on' : ''), title: u ? `${u.name} ${'★'.repeat(u.star)}${u.items.length ? '\n' + u.items.join(', ') : ''}` : '' }, ch ? pic(ch.icon, ch.name, 26) : null, u ? h('i', { class: 'mini-star', text: '★'.repeat(u.star) }) : null, u && u.items.length ? h('i', { class: 'mini-items', text: String(u.items.length) }) : null); };
+  return h('div', { class: 'opp-board' }, h('div', { class: 'mini-board' }, [0, 1, 2, 3].map((r) => h('div', { class: 'mini-row' + (r % 2 ? ' odd' : '') }, [0, 1, 2, 3, 4, 5, 6].map((c) => cell(r, c))))),
+    h('p', { class: 'muted small', text: 'Front row on top. Stars under each unit, number of items in the corner. Positions are a guess.' }));
+}
 const myLevel = () => Math.min(10, Math.max(1, S.team.length));
-const oppLevel = () => S.simLevel || Math.min(9, Math.max(7, myLevel()));
+const oppLevel = () => S.simLevel || Math.min(9, Math.max(3, myLevel()));
 async function runSim() {
   const out = $('#sim-out'), btn = $('#sim-run');
   if (!S.team.length) { out.replaceChildren(h('p', { class: 'muted', text: 'Add units to your comp first.' })); return; }
@@ -558,7 +566,7 @@ async function runSim() {
   const pool = all.filter((b) => (b.level || 9) === lv);
   if (!pool.length) { out.replaceChildren(h('p', { class: 'muted', text: `No level ${lv} boards yet.` })); return; }
   const levelBar = h('div', { class: 'sim-level' }, h('span', { class: 'muted small', text: `Your board: level ${myLevel()}. Fight boards at level` }),
-    h('div', { class: 'seg', role: 'group', 'aria-label': 'Opponent level' }, [7, 8, 9].map((n) => h('button', { type: 'button', 'aria-pressed': String(lv === n), text: String(n), onclick: () => { S.simLevel = n; runSim(); } }))));
+    h('div', { class: 'seg', role: 'group', 'aria-label': 'Opponent level' }, [3, 4, 5, 6, 7, 8, 9].map((n) => h('button', { type: 'button', 'aria-pressed': String(lv === n), text: String(n), onclick: () => { S.simLevel = n; runSim(); } }))));
   btn.disabled = true; out.replaceChildren(levelBar, h('p', { class: 'muted', text: 'Simulating…' }));
   await new Promise((r) => setTimeout(r, 30));
   const team = simTeam();
@@ -601,7 +609,10 @@ async function runSim() {
   } });
   const maxDealt = Math.max(...res.units.map((u) => u.dealt), 1);
   const sorted = [...res.boards].filter((b) => b.tier === 'top' || !b.tier).sort((a, b) => a.win - b.win);
-  const row = (b) => h('li', null, h('span', { text: b.label }), h('b', { class: b.win >= 0.5 ? 'up' : 'down', text: Math.round(b.win * 100) + '%' }));
+  const row = (b) => h('li', { class: 'sim-board' }, h('details', null,
+    h('summary', null, h('span', { text: b.label + (b.tier === 'top' ? ' · strong' : '') }), h('b', { class: b.win >= 0.5 ? 'up' : 'down', text: Math.round(b.win * 100) + '%' })),
+    boardView(b.board.units)));
+  const allBoards = h('details', { class: 'sim-all' }, h('summary', { text: `All ${res.boards.length} boards` }), h('ul', { class: 'sim-list' }, [...res.boards].sort((a, b) => a.win - b.win).map(row)));
   const effectBox = h('div', { class: 'sim-effects' });
   const effBtn = h('button', { class: 'btn', type: 'button', text: 'What do my items add?', onclick: async () => {
     effBtn.disabled = true; effBtn.textContent = 'Working…';
@@ -627,8 +638,8 @@ async function runSim() {
   } });
   out.replaceChildren(levelBar, h('div', { class: 'sim-top' },
     h('div', { class: 'sim-rates' },
-      h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards (3rd to 5th place)' })),
-      h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against the boards that won (1st or 2nd)' }))),
+      h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards' })),
+      h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against strong boards' }))),
     h('div', { class: 'sim-btns' }, sugBtn, layBtn, effBtn)),
   diagBox, sugBox,
   h('div', { class: 'sim-cols' },
@@ -639,7 +650,7 @@ async function runSim() {
           h('b', { text: Math.round(u.dealt).toLocaleString() }), h('small', { class: 'muted', text: ab + '% ability' })); })),
       h('p', { class: 'sim-legend muted small' }, h('i', { class: 'dp' }), ' Physical ', h('i', { class: 'dm' }), ' Magic ', h('i', { class: 'dt' }), ' True')),
     h('div', null, h('h3', { class: 'h3', text: 'Hardest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(0, 5).map(row)),
-      h('h3', { class: 'h3', text: 'Easiest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(-3).reverse().map(row)))),
+      h('h3', { class: 'h3', text: 'Easiest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(-3).reverse().map(row)), allBoards)),
   layoutBox, effectBox);
   btn.disabled = false;
 }

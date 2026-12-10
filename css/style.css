@@ -460,3 +460,13 @@ input[type='search']::placeholder { color: var(--dim); }
 .sg-list li{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:var(--moss-2);font-size:.88rem}
 .sg-what{flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .sg-unit{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+
+.sim-board details>summary{display:flex;justify-content:space-between;gap:8px;cursor:pointer;list-style:none}
+.sim-board details>summary::-webkit-details-marker{display:none}
+.sim-board li,.sim-list li.sim-board{display:block}
+.sim-board .opp-board{padding:8px 0 4px}
+.mini-hex{position:relative}
+.mini-star{position:absolute;bottom:-1px;left:0;right:0;text-align:center;font-style:normal;font-size:7px;line-height:1;color:#f5c542;text-shadow:0 0 2px #000}
+.mini-items{position:absolute;top:-2px;right:-2px;font-style:normal;font-size:9px;line-height:1;background:var(--wisp);color:#0e0f12;border-radius:6px;padding:1px 3px;font-weight:700}
+.sim-all{margin-top:8px}.sim-all>summary{cursor:pointer;color:var(--dim);font-size:.85rem}
+.sim-level .seg button{min-width:30px}
