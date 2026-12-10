@@ -371,3 +371,15 @@ input[type='search']::placeholder { color: var(--dim); }
 .g-ic { display:inline-flex; border-radius:9px; padding:2px; border:1px solid transparent; }
 .g-ic.have { border-color:var(--wisp); background:rgba(139,155,255,.12); }
 .g-buildrow { min-height:52px; }
+
+/* sober guide cards */
+.guide { grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); }
+.g-card { background:var(--moss); gap:6px; }
+.g-buildrow { display:grid !important; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; min-height:46px; }
+.g-comps { display:flex; flex-wrap:wrap; gap:2px; justify-content:flex-end; opacity:.55; max-width:100px; }
+.g-num { flex-direction:row !important; align-items:baseline !important; gap:8px; min-width:0 !important; }
+.g-num b { font-size:1.05rem; }
+.g-num b.up { color:var(--gain); } .g-num b.down { color:#d98a8a; }
+.g-n { color:var(--dim); font-size:.78rem; min-width:2.2em; text-align:right; }
+.g-n.few { opacity:.5; font-style:italic; }
+.g-basis { font-size:.72rem; opacity:.7; }

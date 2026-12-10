@@ -867,14 +867,14 @@ function guideCard(u) {
           const cnt = {};
           for (const it of its) if (!held.includes(it)) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1;
           const cls = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
-          return h('li', null, h('button', { class: 'g-row g-buildrow', type: 'button', title: its.map((i) => i.name).join(' + ') + '\nClick to use this build',
+          const worth = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
+          const comps = Object.entries(cnt).flatMap(([k, n]) => Array.from({ length: n }, () => k));
+          return h('li', null, h('button', { class: 'g-row g-buildrow', type: 'button', title: its.map((i) => i.name).join(' + ') + (b.n < 30 ? '\nFew games, treat as a hint' : '') + '\nClick to use this build',
             onclick: () => { u.items = its.map((i) => i.id).slice(0, MAX_ITEMS); persist(); render(); } },
-            h('span', { class: 'g-icons' }, its.map((it) => h('span', { class: 'g-ic' + (held.includes(it) ? ' have' : '') }, pic(it.icon, it.name, 32)))),
-            h('span', { class: 'g-name' }, h('b', { text: its.map((i) => i.name).join(' · ') }),
-              h('span', { class: 'recipe', text: Object.keys(cnt).length ? 'Still need: ' + Object.entries(cnt).map(([k, n]) => `${n}× ${cname(k)}`).join(', ') : 'You have everything' })),
-            h('span', { class: 'g-num' }, h('b', { text: b.avg.toFixed(2) }),
-              h('span', { class: 'dl ' + cls, text: `${b.delta > 0 ? '+' : '−'}${Math.abs(b.delta).toFixed(2)}` }),
-              h('span', { class: 'recipe', text: `${b.n} games${b.n < 30 ? ' · few' : ''}` }))));
+            h('span', { class: 'g-icons' }, its.map((it) => h('span', { class: 'g-ic' + (held.includes(it) ? ' have' : '') }, pic(it.icon, it.name, 34)))),
+            h('span', { class: 'g-comps', 'aria-label': 'Components still needed' }, comps.map((k) => pic((S.comp[k] || {}).icon, cname(k), 16, 'sq'))),
+            h('span', { class: 'g-num' }, h('b', { class: worth, text: b.avg.toFixed(2) }),
+              h('span', { class: 'g-n' + (b.n < 30 ? ' few' : ''), text: `${b.n}` }))));
         }))
       : h('p', { class: 'muted small', text: held.length ? 'No recorded builds have all of these items. Click one above to take it off.' : 'Not enough games yet.' });
     if (widened) g.basis = `${c.name} in every comp, because ${ctxR.trait} comps had too few builds with these items.`;
@@ -897,7 +897,7 @@ function guideCard(u) {
       h('div', { class: 'g-title' }, h('b', { text: c.name }), h('span', { class: 'muted small', text: g.src === 'real' ? `usually places ${g.avg.toFixed(2)}${held.length ? ' with these items' : ''}` : g.src === 'meta' ? 'MetaTFT item list (no full builds)' : 'estimate' })),
       slots),
     needLine, body, builds,
-    h('p', { class: 'muted small g-basis', text: g.basis }));
+    h('p', { class: 'muted small g-basis', text: g.basis.replace(/, \d+ full builds$/, '') }));
 }
 
 function renderGuide() {
