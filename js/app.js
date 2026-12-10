@@ -849,10 +849,35 @@ function guideCard(u) {
   const needLine = held.length ? h('div', { class: 'g-need' }, Object.entries(need).map(([k, n]) => h('span', { class: 'need' }, pic((S.comp[k] || {}).icon, cname(k), 16, 'sq'), h('span', { text: `${n}× ${cname(k)}` })))) : null;
 
   let body;
-  if (held.length >= MAX_ITEMS) {
-    const ctx = realCtx(c);
-    const full = enoughData(ctx) ? ctx.builds.find((b) => b[0].length === 3 && held.every((i) => b[0].includes(i.name))) : null;
-    body = h('p', { class: 'muted small', text: full ? `This exact build: avg place ${full[2].toFixed(2)} over ${full[1]} games${confText(full[1])} (${c.name} usually ${ctx.avg.toFixed(2)}).` : 'Complete. No recorded games with exactly this build.' });
+  const ctxR = g.src === 'real' ? realCtx(c) : null;
+  if (ctxR) {
+    // the 10 best full builds that contain everything this unit already holds
+    const hn = held.map((i) => i.name);
+    let list = buildsWith(ctxR, hn, 8, 60, S.finderSort || 'place').slice(0, 10);
+    let widened = false;
+    if (list.length < 5 && ctxR.trait) {
+      // this comp has too few recorded builds with those items: use the unit's games from every comp instead
+      const all = realContext(S.real, c.name, null, mainRole(S.real, c.name, null));
+      const more = buildsWith(all, hn, 8, 60, S.finderSort || 'place').slice(0, 10);
+      if (more.length > list.length) { list = more; widened = true; }
+    }
+    body = list.length
+      ? h('ol', { class: 'g-list' }, list.map((b) => {
+          const its = b.items.map((x) => S.itemByName[x]).filter(Boolean);
+          const cnt = {};
+          for (const it of its) if (!held.includes(it)) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1;
+          const cls = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
+          return h('li', null, h('button', { class: 'g-row g-buildrow', type: 'button', title: its.map((i) => i.name).join(' + ') + '\nClick to use this build',
+            onclick: () => { u.items = its.map((i) => i.id).slice(0, MAX_ITEMS); persist(); render(); } },
+            h('span', { class: 'g-icons' }, its.map((it) => h('span', { class: 'g-ic' + (held.includes(it) ? ' have' : '') }, pic(it.icon, it.name, 32)))),
+            h('span', { class: 'g-name' }, h('b', { text: its.map((i) => i.name).join(' · ') }),
+              h('span', { class: 'recipe', text: Object.keys(cnt).length ? 'Still need: ' + Object.entries(cnt).map(([k, n]) => `${n}× ${cname(k)}`).join(', ') : 'You have everything' })),
+            h('span', { class: 'g-num' }, h('b', { text: b.avg.toFixed(2) }),
+              h('span', { class: 'dl ' + cls, text: `${b.delta > 0 ? '+' : '−'}${Math.abs(b.delta).toFixed(2)}` }),
+              h('span', { class: 'recipe', text: `${b.n} games${b.n < 30 ? ' · few' : ''}` }))));
+        }))
+      : h('p', { class: 'muted small', text: held.length ? 'No recorded builds have all of these items. Click one above to take it off.' : 'Not enough games yet.' });
+    if (widened) g.basis = `${c.name} in every comp, because ${ctxR.trait} comps had too few builds with these items.`;
   } else {
     body = h('ol', { class: 'g-list' }, g.rows.map((r) => h('li', null, h('button', {
       class: 'g-row', type: 'button', title: `${r.it.name}\n${r.it.desc}`,
@@ -861,26 +886,15 @@ function guideCard(u) {
       pic(r.it.icon, r.it.name, 30),
       h('span', { class: 'g-name' }, h('b', { text: r.it.name }), h('span', { class: 'recipe', text: r.it.components.map(cname).join(' + ') })),
       r.share != null
-        ? h('span', { class: 'g-num' }, h('b', { text: pct(r.share) + ' built' }),
-            h('span', { class: 'dl ' + (r.gain > 0.05 ? 'up' : r.gain < -0.05 ? 'down' : ''), text: r.avg ? `place ${r.avg.toFixed(2)}` : '' }), r.n < 30 ? h('span', { class: 'recipe', text: 'few games' }) : null)
+        ? h('span', { class: 'g-num' }, h('b', { text: pct(r.share) + ' built' }), h('span', { class: 'dl', text: r.avg ? `place ${r.avg.toFixed(2)}` : '' }), r.n < 30 ? h('span', { class: 'recipe', text: 'few games' }) : null)
         : h('span', { class: 'g-num' }, h('span', { class: 'dl up', text: signed(r.est, (x) => pct(x, 0)) }), h('span', { class: 'recipe', text: 'estimate' }))))));
   }
-
-  const builds = (() => {
-    if (g.src !== 'real') return null;
-    const ctx = realCtx(c);
-    const list = buildsWith(ctx, held.map((i) => i.name), 5, 30, 'place').slice(0, 3);
-    if (!list.length || held.length >= MAX_ITEMS) return null;
-    return h('div', { class: 'g-builds' }, h('span', { class: 'muted small', text: held.length ? 'Best full builds with these:' : 'Best full builds:' }),
-      list.map((b) => h('button', { class: 'g-build', type: 'button', title: 'Use this build', onclick: () => { u.items = b.items.map((x) => (S.data.items.find((i) => i.name === x) || {}).id).filter(Boolean).slice(0, MAX_ITEMS); persist(); render(); } },
-        b.items.map((x) => { const it = S.itemByName[x]; return it ? pic(it.icon, it.name, 24) : null; }),
-        h('span', { text: `${b.avg.toFixed(2)} · ${b.n}g` }))));
-  })();
+  const builds = null;
 
   return h('article', { class: 'g-card' },
     h('header', { class: 'g-head' },
       pic(c.icon, c.name, 40),
-      h('div', { class: 'g-title' }, h('b', { text: c.name }), h('span', { class: 'muted small', text: g.avg ? `${g.src === 'real' ? 'avg place' : ''} ${g.avg.toFixed(2)}` : g.src === 'meta' ? 'MetaTFT data' : 'estimate' })),
+      h('div', { class: 'g-title' }, h('b', { text: c.name }), h('span', { class: 'muted small', text: g.src === 'real' ? `usually places ${g.avg.toFixed(2)}${held.length ? ' with these items' : ''}` : g.src === 'meta' ? 'MetaTFT item list (no full builds)' : 'estimate' })),
       slots),
     needLine, body, builds,
     h('p', { class: 'muted small g-basis', text: g.basis }));
@@ -890,6 +904,8 @@ function renderGuide() {
   const box = $('#guide');
   if (!box) return;
   if (!S.team.length) { box.replaceChildren(h('p', { class: 'muted', text: 'Add units to your comp and the best items for each one show up here.' })); return; }
+  const bar = $('#guide-sort');
+  if (bar) bar.replaceChildren(...[['place', 'Best placement'], ['played', 'Most played']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String((S.finderSort || 'place') === k), onclick: () => { S.finderSort = k; render(); }, text: l })));
   const order = [...S.team].sort((a, b) => (a.pos ?? 99) - (b.pos ?? 99));
   box.replaceChildren(...order.map(guideCard).filter(Boolean));
 }

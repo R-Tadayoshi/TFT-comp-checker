@@ -366,3 +366,8 @@ input[type='search']::placeholder { color: var(--dim); }
 .g-name .recipe { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .g-row { min-height:44px; }
 .g-name b { white-space:normal; }
+
+.g-icons { display:flex; gap:3px; }
+.g-ic { display:inline-flex; border-radius:9px; padding:2px; border:1px solid transparent; }
+.g-ic.have { border-color:var(--wisp); background:rgba(139,155,255,.12); }
+.g-buildrow { min-height:52px; }
