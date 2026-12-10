@@ -36,13 +36,14 @@ jobs:
           if git fetch --depth 1 origin +match-data:refs/remotes/origin/match-data; then
             mkdir -p /tmp/matches && git archive origin/match-data | tar -x -C /tmp/matches
             node scripts/build-item-stats.mjs /tmp/matches data/item-stats.json
+            node scripts/build-boards.mjs /tmp/matches data/boards.json
           fi
           ls -la data
         continue-on-error: true   # if this fails, the site falls back to loading data in the browser
       - name: Assemble site
         run: |
           mkdir _site
-          cp -r index.html css js config _site/
+          cp -r index.html css js config sim _site/
           if [ -d data ]; then cp -r data _site/; fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

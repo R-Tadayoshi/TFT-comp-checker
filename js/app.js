@@ -2,6 +2,7 @@ import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, bestBuilds, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
 import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, rolesFor, mainRole, replacements, compsFor, confidence } from './realstats.js';
+import { loadBoards, fightAll, itemEffects } from './simpanel.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -995,6 +996,50 @@ function render() {
   }
 }
 
+
+/* ───────────── simulated fights ───────────── */
+
+function simTeam() {
+  return S.team.map((u) => ({ name: S.champ[u.id].name, star: u.star, items: u.items.map((id) => S.item[id]).filter(Boolean).map((i) => i.name), pos: u.pos ?? 0 }));
+}
+
+async function runSim() {
+  const out = $('#sim-out'), btn = $('#sim-run');
+  if (!S.team.length) { out.replaceChildren(h('p', { class: 'muted', text: 'Add units to your comp first.' })); return; }
+  if (!S.boards) S.boards = await loadBoards();
+  if (!S.boards || !S.boards.length) { out.replaceChildren(h('p', { class: 'muted', text: 'The opponent boards are not available yet (they are built with the nightly data).' })); return; }
+  btn.disabled = true; out.replaceChildren(h('p', { class: 'muted', text: 'Simulating…' }));
+  await new Promise((r) => setTimeout(r, 30));
+  const team = simTeam();
+  let res;
+  try { res = fightAll(S.data, team, S.boards, { runs: 3, level: Math.max(S.team.length, 8) }); } catch (e) { out.replaceChildren(h('p', { class: 'muted', text: 'The simulator could not run this board: ' + e.message })); btn.disabled = false; return; }
+  const maxDealt = Math.max(...res.units.map((u) => u.dealt), 1);
+  const sorted = [...res.boards].filter((b) => b.tier === 'top' || !b.tier).sort((a, b) => a.win - b.win);
+  const row = (b) => h('li', null, h('span', { text: b.label }), h('b', { class: b.win >= 0.5 ? 'up' : 'down', text: Math.round(b.win * 100) + '%' }));
+  const effectBox = h('div', { class: 'sim-effects' });
+  const effBtn = h('button', { class: 'btn', type: 'button', text: 'What do my items add?', onclick: async () => {
+    effBtn.disabled = true; effBtn.textContent = 'Working…';
+    const r = await itemEffects(S.data, team, S.boards, (f) => { effBtn.textContent = `Working… ${Math.round(f * 100)}%`; }, { runs: 2, level: Math.max(S.team.length, 8) });
+    effBtn.remove();
+    effectBox.replaceChildren(h('h3', { class: 'h3', text: 'Win rate added by each item' }),
+      r.effects.length ? h('ul', { class: 'sim-list' }, r.effects.map((e) => { const it = S.itemByName[e.item]; return h('li', null, it ? pic(it.icon, it.name, 24) : null, h('span', { text: e.unit }), h('b', { class: e.gain >= 0 ? 'up' : 'down', text: (e.gain >= 0 ? '+' : '−') + Math.abs(Math.round(e.gain * 100)) + ' pts' })); })) : h('p', { class: 'muted small', text: 'No items on your board yet.' }),
+      h('p', { class: 'muted small', text: 'Each line is the drop in win rate when that one item is taken off. Differences of 1 or 2 points are noise.' }));
+  } });
+  out.replaceChildren(h('div', { class: 'sim-top' },
+    h('div', { class: 'sim-rates' },
+      h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards (3rd to 5th place)' })),
+      h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against the boards that won (1st or 2nd)' }))),
+    effBtn),
+  h('div', { class: 'sim-cols' },
+    h('div', null, h('h3', { class: 'h3', text: 'Damage dealt per fight' }),
+      h('ul', { class: 'sim-bars' }, [...res.units].sort((a, b) => b.dealt - a.dealt).map((u) => { const c = data0(u.name); return h('li', null, c ? pic(c.icon, c.name, 24) : null, h('span', { class: 'bar' }, h('i', { style: `width:${Math.round((u.dealt / maxDealt) * 100)}%` })), h('b', { text: Math.round(u.dealt).toLocaleString() })); }))),
+    h('div', null, h('h3', { class: 'h3', text: 'Hardest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(0, 5).map(row)),
+      h('h3', { class: 'h3', text: 'Easiest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(-3).reverse().map(row)))),
+  effectBox);
+  btn.disabled = false;
+}
+const data0 = (name) => S.data.champions.find((c) => c.name === name);
+
 /* ───────────── boot ───────────── */
 
 function setupControls() {
@@ -1032,6 +1077,7 @@ function setupControls() {
     if (u) removeUnit(u);
   });
 
+  $('#sim-run').addEventListener('click', runSim);
   $('#btn-share').addEventListener('click', async () => {
     persist();
     try { await navigator.clipboard.writeText(location.href); flash('Link copied. It holds your whole comp.'); }
