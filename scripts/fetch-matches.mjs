@@ -18,7 +18,7 @@ if (!KEY) fail('RIOT_API_KEY is not set (add it under Settings > Secrets and var
 const PLATFORM = args.platform || 'euw1';
 const REGION = args.region || 'europe';
 const WANT = Number(args.matches || 100);
-const PLAYERS = Number(args.players || Math.max(40, WANT));
+const PLAYERS = Number(args.players || Math.max(60, WANT));
 const OUT = args.out || 'data/matches';
 const PACE_MS = Number(args.pace || 1250);
 
@@ -54,11 +54,25 @@ function slim(m) {
 
 const ladder = [];
 for (const tier of ['challenger', 'grandmaster', 'master']) {
-  if (ladder.length >= PLAYERS) break;
   const league = await riot(PLATFORM, `/tft/league/v1/${tier}?queue=RANKED_TFT`);
   ladder.push(...league.entries.sort((a, b) => b.leaguePoints - a.leaguePoints));
 }
-const puuids = ladder.map((e) => e.puuid).filter(Boolean).slice(0, PLAYERS);
+// --ranks plat: also sample Diamond, Emerald and Platinum (the same range MetaTFT shows, Platinum and above)
+let pool = ladder.map((e) => e.puuid).filter(Boolean);
+if ((args.ranks || 'plat') === 'plat') {
+  const below = [];
+  for (const tier of ['DIAMOND', 'EMERALD', 'PLATINUM']) {
+    try {
+      const page = await riot(PLATFORM, `/tft/league/v1/entries/${tier}/I?queue=RANKED_TFT&page=1`);
+      below.push(...page.map((e) => e.puuid).filter(Boolean));
+    } catch (e) { console.log(`::warning::could not list ${tier}: ${e.message}`); }
+  }
+  // keep roughly a third of the players from the apex tiers and the rest from Diamond to Platinum
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const apex = shuffle(pool).slice(0, Math.ceil(PLAYERS / 3));
+  pool = [...apex, ...shuffle(below)];
+}
+const puuids = [...new Set(pool)].slice(0, PLAYERS);
 console.log(`ladder: ${puuids.length} players from ${PLATFORM}`);
 
 await mkdir(OUT, { recursive: true });
