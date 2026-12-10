@@ -1,7 +1,7 @@
 import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, bestBuilds, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
-import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, replacements, compsFor, confidence } from './realstats.js';
+import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, rolesFor, mainRole, replacements, compsFor, confidence } from './realstats.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -386,7 +386,10 @@ function compChoice(c) {
 }
 function realCtx(c) {
   if (!S.real) return null;
-  return realContext(S.real, c.name, compChoice(c));
+  const trait = compChoice(c);
+  const pick = (S.rolePick || {})[c.id];
+  const role = pick === 'all' ? null : pick || mainRole(S.real, c.name, trait);
+  return realContext(S.real, c.name, trait, role);
 }
 const confText = (n) => { const k = confidence(n); return k.level >= 2 ? '' : ` · ${k.label}`; };
 
@@ -771,6 +774,19 @@ function buildsPanel(c, star, modeKey, extra, hasT) {
 }
 
 // Which games the real-game numbers come from: all of this champion's games, or only boards running a given trait.
+function roleSelect(c) {
+  const roles = S.real ? rolesFor(S.real, c.name, compChoice(c)) : [];
+  if (roles.length < 2) return null;
+  const cur = (S.rolePick || {})[c.id] || '';
+  const L = { tank: 'Tank builds', ap: 'AP builds', ad: 'AD builds', carry: 'Carry builds (both)' };
+  return h('label', { class: 'comp-pick' },
+    h('span', { class: 'muted small', text: 'Real games with' }),
+    h('select', { 'aria-label': 'Which kind of build', onchange: (e) => { S.rolePick = { ...(S.rolePick || {}), [c.id]: e.target.value }; render(); } },
+      h('option', { value: '', selected: cur === '' ? '' : null, text: 'Most played kind (automatic)' }),
+      h('option', { value: 'all', selected: cur === 'all' ? '' : null, text: `All ${c.name} games` }),
+      roles.filter((r) => r.role !== 'carry').map((r) => h('option', { value: r.role, selected: cur === r.role ? '' : null, text: `${L[r.role]} (${Math.round(r.share * 100)}% of games, avg ${r.avg.toFixed(2)})` }))));
+}
+
 function compSelect(c) {
   const comps = S.real ? compsFor(S.real, c.name) : [];
   if (!comps.length) return null;
@@ -834,6 +850,7 @@ function renderLab() {
         onclick: () => { ref.mode = k; S.builds = null; persist(); render(); }, text: m.label }))),
     !S.team.includes(ref) ? h('button', { class: 'btn', type: 'button', onclick: () => addUnit(ref.id), text: 'Add to comp' }) : null,
     compSelect(c),
+    roleSelect(c),
   );
 
   const ability = h('details', { class: 'ability' },

@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { buildFromSnapshot } from '../js/snapshot.js';
 import { bestBuilds, guessMode } from '../js/engine.js';
-import { context, itemRows, enoughData } from '../js/realstats.js';
+import { context, itemRows, enoughData, mainRole } from '../js/realstats.js';
 
 const data = buildFromSnapshot(JSON.parse(readFileSync(new URL('../config/snapshots/set19.source.json', import.meta.url), 'utf8')));
 const bench = JSON.parse(readFileSync(new URL('../config/benchmarks/bamboo-19.1c.json', import.meta.url), 'utf8')).units;
@@ -18,7 +18,7 @@ const rows = [];
 for (const [name, ref] of Object.entries(bench)) {
   const c = data.champions.find((x) => x.name === name);
   if (!c) continue;
-  const ctx = real ? context(real, name, null) : null;
+  const ctx = real ? context(real, name, null, mainRole(real, name, null)) : null;
   let ours;
   if (enoughData(ctx)) { fromReal++; ours = [...itemRows(ctx)].sort((a, b) => b[1].score - a[1].score).slice(0, 3).map(([k]) => k); }
   else ours = bestBuilds(c, 2, guessMode(c), data.items, 3, 1)[0].items.map((i) => i.name);

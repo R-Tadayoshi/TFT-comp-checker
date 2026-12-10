@@ -25,12 +25,55 @@ export function compsFor(stats, champName) {
 }
 
 // Picks the games to use: one comp (its main trait) when it has enough games, otherwise all of the champion's games.
-export function context(stats, champName, mainTrait) {
+// Item roles, used to tell tank builds from carry builds on units that are played both ways.
+const TANK_ITEMS = new Set(['Bramble Vest', 'Sunfire Cape', 'Crownguard', 'Gargoyle Stoneplate', 'Steadfast Heart', "Protector's Vow", "Warmog's Armor", 'Evenshroud', 'Spirit Visage', "Dragon's Claw"]);
+const AP_ITEMS = new Set(["Rabadon's Deathcap", "Archangel's Staff", 'Void Staff', 'Morellonomicon', "Nashor's Tooth", 'Blue Buff', 'Adaptive Helm']);
+const AD_ITEMS = new Set(['Deathblade', 'Infinity Edge', 'Last Whisper', "Kraken's Fury", 'Bloodthirster', "Sterak's Gage"]);
+// Items in none of these sets (Jeweled Gauntlet, Shojin, Guinsoo's, ...) work for both carry kinds and don't decide the role.
+export function buildRole(items) {
+  const k = (s) => items.filter((i) => s.has(i)).length;
+  const tank = k(TANK_ITEMS), ap = k(AP_ITEMS), ad = k(AD_ITEMS);
+  if (tank >= 2) return 'tank';
+  if (ap > ad) return 'ap';
+  if (ad > ap) return 'ad';
+  return tank ? 'tank' : 'mixed';
+}
+const roleFits = (r, want) => (want === 'tank' ? r === 'tank' : want === 'ap' ? r === 'ap' || r === 'mixed' : want === 'ad' ? r === 'ad' || r === 'mixed' : true);
+
+// Games split by build role: [{ role, n, avg, share }], most played first. Roles under 10% of games are left out.
+export function rolesFor(stats, champName, mainTrait) {
+  const base = context(stats, champName, mainTrait, null);
+  if (!base || !base.builds) return [];
+  const by = {};
+  let total = 0;
+  for (const [items, n, avg] of base.builds) {
+    const r = buildRole(items) === 'mixed' ? 'carry' : buildRole(items);
+    const e = by[r] || (by[r] = { role: r, n: 0, sum: 0 });
+    e.n += n; e.sum += n * avg; total += n;
+  }
+  return Object.values(by).map((e) => ({ role: e.role, n: e.n, avg: e.sum / e.n, share: e.n / total })).filter((e) => e.share >= 0.1).sort((a, b) => b.n - a.n);
+}
+
+// Restrict a context to builds of one role. Falls back to the unrestricted context when too few games remain.
+function byRole(ctx, role) {
+  if (!role || !ctx.builds) return ctx;
+  const list = ctx.builds.filter((b) => roleFits(buildRole(b[0]), role));
+  const n = list.reduce((s, b) => s + b[1], 0);
+  if (n < MIN_GAMES) return ctx;
+  const items = {};
+  for (const [its, k, a, t4] of list) for (const x of new Set(its)) { const e = items[x] || (items[x] = [0, 0, 0]); e[1] = (e[1] * e[0] + a * k) / (e[0] + k); e[0] += k; e[2] += t4 || 0; }
+  for (const e of Object.values(items)) e[1] = Math.round(e[1] * 100) / 100;
+  return { ...ctx, label: `${ctx.label}, ${role === 'tank' ? 'tank' : role.toUpperCase()} builds`, n, avg: list.reduce((s, b) => s + b[1] * b[2], 0) / n, items, builds: list, role };
+}
+
+export function context(stats, champName, mainTrait, role = null) {
   const u = stats && stats.units && stats.units[champName];
   if (!u) return null;
   const t = mainTrait && u.byTrait && u.byTrait[mainTrait];
-  if (t && t.n >= MIN_COMP_GAMES) return { label: `${champName} in ${mainTrait} comps`, n: t.n, avg: t.avg, items: t.items, builds: t.builds || u.builds, trait: mainTrait };
-  return { label: `${champName} (all comps)`, n: u.n, avg: u.avg, items: u.items, builds: u.builds, trait: null };
+  const ctx = t && t.n >= MIN_COMP_GAMES
+    ? { label: `${champName} in ${mainTrait} comps`, n: t.n, avg: t.avg, items: t.items, builds: t.builds || u.builds, trait: mainTrait }
+    : { label: `${champName} (all comps)`, n: u.n, avg: u.avg, items: u.items, builds: u.builds, trait: null };
+  return byRole(ctx, role);
 }
 
 // How much to trust a number based on n games.
@@ -120,4 +163,10 @@ export function buildsWith(ctx, held, minGames = 5, prior = 30, sortBy = 'place'
     .filter((b) => b[1] >= minGames && held.every((x) => b[0].includes(x)) && !b[0].includes("Thief's Gloves"))
     .map(([items, n, avg, top4]) => ({ items, n, avg, top4: top4 == null ? null : top4 / n, delta: avg - ctx.avg, adj: (avg * n + ctx.avg * prior) / (n + prior) }))
     .sort((a, b) => (sortBy === 'played' ? b.n - a.n : a.adj - b.adj));
+}
+
+// The role a unit is mostly built for in real games (null when it is mostly generic carry builds).
+export function mainRole(stats, champName, mainTrait) {
+  const r = rolesFor(stats, champName, mainTrait)[0];
+  return r && r.role !== 'carry' ? r.role : null;
 }
