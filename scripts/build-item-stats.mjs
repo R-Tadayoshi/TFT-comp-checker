@@ -19,11 +19,11 @@ const VERSION = vIdx > 0 ? process.argv[vIdx + 1] : null;
 
 const data = buildFromSnapshot(JSON.parse(readFileSync(new URL('../config/snapshots/set19.source.json', import.meta.url), 'utf8')));
 const champ = new Map(data.champions.map((c) => [c.id, c.name]));
-const items = new Map(data.items.map((i) => [i.id, i.name]));
+const items = new Map([...data.items, ...data.specialItems].map((i) => [i.id, i.name])); // radiant and artifact items count as items of their own
 const traitName = new Map(data.traits.map((t) => [t.id, t.name]));
 const uniqueTrait = new Set(data.traits.filter((t) => t.tiers.length === 1 && t.tiers[0].min === 1).map((t) => t.name));
 
-const itemName = (id) => items.get(id) || items.get(id.replace(/_?Radiant$/, '')) || null; // radiant counts as its base item
+const itemName = (id) => items.get(id) || null;
 const versionOf = (v) => ((/(\d+\.\d+)/.exec(v || '') || [])[1] || '?');
 
 // Every active non-unique trait on the board: a comp is described by the traits it runs (e.g. "Jazz", "Pentakill").
@@ -54,7 +54,7 @@ for (const f of readdirSync(DIR)) {
       if (!name) continue;
       const its = u.items.map(itemName).filter(Boolean);
       // Thief's Gloves fills all three slots with random items, so those copies say nothing about choices.
-      if (its.length !== 3 || its.includes("Thief's Gloves")) continue;
+      if (its.length !== 3 || its.some((n) => /Thief's Gloves/.test(n))) continue;
       const s = get(name);
       s.n++; s.sum += p.placement; if (p.placement <= 4) s.top4 = (s.top4 || 0) + 1;
       for (const it of new Set(its)) add(s.items, it, p.placement);

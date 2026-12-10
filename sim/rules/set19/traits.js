@@ -209,27 +209,58 @@ export const traits = {
     f.on(u, 'dealDamage', (f, u, tgt) => { if (done) return; done = true; f.mod(tgt, { stat: 'ad', add: -0.08 }); f.mod(u, { stat: 'ad', add: 0.08 }); });
   },
   // ---- the rest of Set 19. Numbers from Mobalytics (synergies/origins) where it gives them; the rest are labelled GUESS ----
-  Heartsteel(f, u, lvl, { data, active }) {
-    // Each Heartsteel member on the team gives the whole team its bonus; at 7 Heartsteel champions get 120% extra of them. Biases are not modelled.
+  Heartsteel(f, u, lvl, { data }) {
+    // Every Heartsteel champion on the board gives the whole team its own bonus (wiki, Prismatic Tour: Sett +75 Health, Kayn +7% AD, Ezreal +10% Crit,
+    // K'Sante +8 Armor/MR, Alune +7 AP, Yone +5% Omnivamp, Aphelios +6% AS). At 7 Heartsteels the Heartsteel champions get an extra 150% of them.
+    // Biases (3 and 5 Heartsteels) are not modelled; GUESS: from 3 Heartsteels each Heartsteel champion has its "Heartsteel Upgrade" (MetaTFT unit text).
     const per = { Sett: ['hp', 75], Kayn: ['ad', 0.07], Ezreal: ['crit', 0.10], "K'Sante": ['armor', 8], Alune: ['ap', 7], Yone: ['omni', 0.05], Aphelios: ['as', 0.06] };
     const mine = has(data, u.name, 'Heartsteel');
-    const k = mine && lvl >= 4 ? 2.2 : 1;
+    const k = mine && lvl >= 4 ? 2.5 : 1;
     for (const m of f.units.filter((x) => x.team === u.team && !x.summon && per[x.name])) {
       const [stat, v] = per[m.name];
       if (stat === 'hp') f.addMaxHp(u, v * k);
       else if (stat === 'armor') { f.mod(u, { stat: 'armor', add: v * k }); f.mod(u, { stat: 'mr', add: v * k }); }
       else f.mod(u, { stat, add: v * k });
     }
+    if (!mine || lvl < 2) return;
+    const star = (list) => list[Math.min(3, u.star) - 1];
+    const extra = (frac, only) => f.on(u, 'dealDamage', (f, u, tgt, info) => { if (only(info)) f.damage(u, tgt, info.amount * frac, info.type === 'true' ? 'true' : info.type, { noAmp: true }); });
+    switch (u.name) {
+      case "K'Sante": f.mod(u, { stat: 'armor', add: 25 }); f.mod(u, { stat: 'mr', add: 25 }); extra(0.12, (i) => i.attack); break; // +25 Armor/MR and bonus damage on attack (about 50/75/120 per attack, GUESS 12% of an attack)
+      case 'Sett': f.every(u, 4, (f, u) => { if (u.alive) f.heal(u, u, u.maxHp * 0.04 * (1 + (1 - u.hp / u.maxHp))); }); break;
+      case 'Kayn': f.onHealthBelow(u, 0.7, () => extra(0.35, (i) => i.attack || i.ability)); break;
+      case 'Ezreal': extra(0.25, (i) => i.ability); break; // the full ability is a close stand-in for the Detonation part
+      case 'Yone': extra(0.2, (i) => i.ability); break; // 2 extra strikes out of 10 (armour ignore not modelled)
+      case 'Alune': f.on(u, 'cast', (f, u) => { const t = f.nearest(u); if (t) f.damage(u, t, 5 * star([35, 52, 72]) * (1 + f.stat(u, 'ap') / 100), 'magic', { ability: true }); }); break;
+      case 'Aphelios': f.on(u, 'dealDamage', (f, u, tgt, info) => { if (info.attack) f.damage(u, tgt, 5 * star([8, 12, 200]), 'physical', { noAmp: false }); }); break; // starts with 5 Chakrams
+      default:
+    }
   },
   Illbeats(f, u, lvl, { data }) {
-    // Mobalytics: 10 / 15 / 18 Decibels (18: the mix is 65% stronger); the team gets 50% of the mix. The stats per Decibel are not published:
-    // GUESS: 1% Damage Amp and 0.6% Durability per Decibel, split evenly.
-    const db = pick(lvl, [10, 15, 18]) * (lvl >= 3 ? 1.65 : 1);
-    const share = has(data, u.name, 'Illbeats') ? 1 : 0.5;
-    f.mod(u, { stat: 'amp', add: 0.005 * db * share }); f.mod(u, { stat: 'dur', add: 0.003 * db * share });
+    // Decibels: 10 / 16 / 18 for 2 / 3 / 4 Illbeats (wiki Prismatic Tour); at 4 the mix is 50% stronger. Illbeats champions get the whole mix, the rest of the team 50%.
+    // Per-Decibel table (HP % max Health, AD % Attack Damage, AP points), max 10 Decibels per stat: wiki TFT:ILLBEATS. Gold chance is ignored.
+    // GUESS: the Mixer is set to the team's main damage type first (10), then Health, then the other stat.
+    const HP = [0, 1.8, 3.6, 5.2, 6.8, 8.4, 10, 11.6, 13.2, 14.6, 16], AD = [0, 3.5, 7, 10.2, 13.4, 16.2, 19, 21.5, 24, 26, 28], AP = [0, 3.2, 6.4, 9.4, 12.4, 14.9, 17.4, 19.7, 22, 24, 26];
+    const db = pick(lvl, [10, 16, 18]);
+    const team = f.units.filter((x) => x.team === u.team && !x.summon).map((x) => data.champions.find((c) => c.name === x.name) || {});
+    const ad = team.reduce((a, c) => a + (c.adShare || 0), 0), ap = team.reduce((a, c) => a + (c.apShare || 0), 0);
+    const first = ad >= ap ? 'ad' : 'ap';
+    const alloc = { hp: 0, ad: 0, ap: 0 };
+    let left = db;
+    for (const k of [first, 'hp', first === 'ad' ? 'ap' : 'ad']) { const n = Math.min(10, left); alloc[k] = n; left -= n; }
+    const share = (has(data, u.name, 'Illbeats') ? 1 : 0.5) * (lvl >= 3 ? 1.5 : 1);
+    f.addMaxHp(u, u.maxHp * (HP[alloc.hp] / 100) * share);
+    f.mod(u, { stat: 'ad', add: (AD[alloc.ad] / 100) * share });
+    f.mod(u, { stat: 'ap', add: AP[alloc.ap] * share });
   },
   EDM(f, u, lvl, { data }) {
-    if (has(data, u.name, 'EDM')) f.mod(u, { stat: 'amp', add: 0.15 }); // numbers not published. GUESS: +15% damage for EDM abilities
+    // EDM champions (Vi, Jax) get the upgrade written in their ability text (MetaTFT): Vi slams 6 instead of 5 times and heals 15% of that ability's damage; Jax fires beams at the 2 nearest enemies.
+    if (!has(data, u.name, 'EDM')) return;
+    if (u.name === 'Vi') {
+      f.on(u, 'dealDamage', (f, u, tgt, info) => { if (info.ability) { f.damage(u, tgt, info.amount * 0.2, 'physical', { noAmp: true }); f.heal(u, u, info.amount * 0.15); } });
+    } else if (u.name === 'Jax') {
+      f.on(u, 'cast', (f, u) => { const es = f.enemies(u).sort((a, b) => f.dist(u, a) - f.dist(u, b)).slice(0, 2); const v = [50, 75, 115][Math.min(3, u.star) - 1]; es.forEach((e, i) => f.damage(u, e, v * (1 + f.stat(u, 'ap') / 100), 'magic', { ability: true })); });
+    } else f.mod(u, { stat: 'amp', add: 0.1 }); // other EDM champions in a later set: GUESS +10% damage
   },
   Synthwave(f, u) {
     if (u.name !== 'Garen') return;

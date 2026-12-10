@@ -426,3 +426,9 @@ input[type='search']::placeholder { color: var(--dim); }
 .hcell.propcell .hin{background:#1b2a3a}.hcell.propcell.held .hring{background:var(--warn)}
 .prop-hint{margin:8px 0 0;color:var(--stone)}
 .mini-prop{font-size:1rem;color:#6fb7ff;line-height:1}
+
+/* radiant and artifact items: a coloured ring on the icon */
+.g-ic.k-radiant { border-color:#e6c26a; } .g-ic.k-artifact { border-color:#d98b5a; }
+.g-need .need.k-special { color:#e6c26a; }
+.g-special { display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+.g-tile.k-radiant { border-color:#e6c26a; } .g-tile.k-artifact { border-color:#d98b5a; }

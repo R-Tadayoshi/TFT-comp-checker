@@ -29,12 +29,12 @@ export function unitSpec(data, rules, { name, star = 1, items = [], row, col, r,
   const install = [];
   const missing = [];
   for (const itName of items) {
-    const it = data.items.find((x) => x.name === itName || x.id === itName) || data.components.find((x) => x.name === itName || x.id === itName);
+    const it = data.items.find((x) => x.name === itName || x.id === itName) || (data.specialItems || []).find((x) => x.name === itName || x.id === itName) || data.components.find((x) => x.name === itName || x.id === itName);
     if (!it) throw new Error(`Unknown item: ${itName}`);
     // Official flat stats when the data has them (it.flat), otherwise the components' stats added together.
     const flat = it.flat || (it.components ? addParts(it.components.map((id) => comps.get(id))) : it.stats);
     pushFlat(mods, flat, it.name);
-    if (it.components) {
+    if (it.components) { // components is [] for radiant and artifact items
       const hook = rules.items && rules.items[it.name];
       if (hook) install.push(hook); else missing.push(it.name);
     }

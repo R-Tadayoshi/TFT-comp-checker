@@ -44,6 +44,21 @@ export function buildFromSnapshot(src) {
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
+  // Radiant and artifact items: they cannot be crafted (no components). Radiants replace a normal item (baseName), artifacts stand alone.
+  const special = [];
+  for (const kind of ['radiant', 'artifact']) {
+    for (const [id, [base, desc]] of Object.entries((src.specialItems || {})[kind] || {})) {
+      const flat = { ...(official[id] || {}) };
+      special.push({
+        id, name: kind === 'radiant' ? `Radiant ${base}` : base, kind, baseName: kind === 'radiant' ? base : null,
+        icon: ic.specialItem ? `${ic.specialItem}${id.toLowerCase()}.png` : null,
+        components: [], flat, stats: flat, desc, model: null, stack: null, roleStats: null,
+      });
+    }
+  }
+  special.sort((a, b) => a.name.localeCompare(b.name));
+  for (const it of items) it.kind = 'normal';
+
   const champions = [];
   const excluded = [];
   const guesses = src.statGuesses || {};
@@ -93,12 +108,13 @@ export function buildFromSnapshot(src) {
       excluded,
       guessedStats: guessed,
       assumptions: src.assumptions || '',
-      counts: { champions: champions.length, traits: traits.length, items: items.length },
+      counts: { champions: champions.length, traits: traits.length, items: items.length, special: special.length },
     },
     champions,
     traits,
     components,
     items,
+    specialItems: special, // radiant and artifact items, kept apart from the 36 craftable ones
   };
 }
 

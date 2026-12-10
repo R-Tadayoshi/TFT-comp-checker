@@ -295,6 +295,13 @@ ok('36 standard items, each built from two of the 8 components, with their offic
   const rab = s19.items.find((i) => i.name === "Rabadon's Deathcap");
   assert.deepEqual(rab.stats, { ap: 60, apMult: 0.15 });
 });
+ok('68 radiant and artifact items keep to their own list, with stats, text and icons', () => {
+  assert.equal(s19.specialItems.length, 68);
+  assert.equal(s19.specialItems.filter((i) => i.kind === 'radiant').length, 36);
+  for (const i of s19.specialItems) assert.ok(i.desc && i.icon && Object.keys(i.flat).length && i.components.length === 0, i.name);
+  assert.ok(s19.specialItems.filter((i) => i.kind === 'radiant').every((i) => s19.items.some((n) => n.name === i.baseName)));
+  assert.ok(!s19.items.some((i) => i.kind !== 'normal'));
+});
 ok('every item documents what is counted / not counted', () => {
   for (const it of s19.items) assert.ok(it.model && (it.model.counted || it.model.ignored), it.name);
 });

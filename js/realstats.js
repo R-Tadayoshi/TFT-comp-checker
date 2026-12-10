@@ -89,7 +89,7 @@ export function itemRows(ctx) {
   if (!ctx) return new Map();
   const out = new Map();
   for (const [name, [n, avg]] of Object.entries(ctx.items)) {
-    if (name === "Thief's Gloves") continue;
+    if (/Thief's Gloves/.test(name)) continue;
     const share = n / ctx.n;
     const gain = (ctx.avg - avg) * (n / (n + 20)); // positive = places better than the champion usually does
     // Weights chosen on the bambootft benchmark (scripts/benchmark-items.mjs): share first, placement as a tiebreaker.
@@ -117,7 +117,7 @@ export function conditional(ctx, held, min = 15) {
   }
   const rows = new Map();
   for (const [name, [k, sum]] of per) {
-    if (name === "Thief's Gloves") continue;
+    if (/Thief's Gloves/.test(name)) continue;
     const a = sum / k, share = k / n, gain = (avg - a) * (k / (k + 20));
     rows.set(name, { n: k, avg: a, share, gain, score: share + 0.2 * gain });
   }
@@ -141,7 +141,7 @@ export function replacements(ctx, min = 5) {
       for (const x of keep) { const i = rest.indexOf(x); if (i < 0) { ok = false; break; } rest.splice(i, 1); }
       if (!ok || !rest.length) continue;
       const x = rest[0];
-      if (x === "Thief's Gloves") continue;
+      if (/Thief's Gloves/.test(x)) continue;
       const r = alts.get(x) || [0, 0]; r[0] += k; r[1] += k * a; alts.set(x, r);
     }
     const options = [...alts].filter(([, [k]]) => k >= min).map(([item, [k, sum]]) => ({ item, n: k, avg: sum / k }))
@@ -167,7 +167,7 @@ export function buildsWith(ctx, held, minGames = 5, prior = 30, sortBy = 'place'
   // a build must also be a real share of the unit's games (about 2%), so a 9-game fluke can't sit in the top 5
   minGames = Math.max(minGames, Math.round(ctx.n * 0.02));
   return ctx.builds
-    .filter((b) => b[1] >= minGames && contains(b[0], held) && !b[0].includes("Thief's Gloves"))
+    .filter((b) => b[1] >= minGames && contains(b[0], held) && !b[0].some((x) => /Thief's Gloves/.test(x)))
     .map(([items, n, avg, top4]) => ({ items, n, avg, top4: top4 == null ? null : top4 / n, delta: avg - ctx.avg, adj: (avg * n + ctx.avg * prior) / (n + prior) }))
     .sort((a, b) => (sortBy === 'played' ? b.n - a.n : a.adj - b.adj));
 }

@@ -34,7 +34,7 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Yorick | A | the solo lasts 4 s; the zone stays where he cast it; no channel (he keeps acting) |
 | Bard | A | "attacks grant bonus Mana" = +5 per attack; the wave hits enemies roughly on the line through the target |
 | Mel, Swain, Galio, Olaf | A | written from the text; no extra guesses beyond the core rules |
-| every other unit | B | scripted from the ability text in `units-all.js`; simplifications noted per unit. Captivate, Heartsteel/EDM upgrades, Fame, Hype, gold and loot are not simulated |
+| every other unit | B | scripted from the ability text in `units-all.js`; simplifications noted per unit. Captivate, Fame, Hype, gold and loot are not simulated |
 
 ## Set 19 traits (`sim/rules/set19/traits.js`)
 | Trait | Guess |
@@ -47,13 +47,14 @@ set's rules folder, then re-run `node test/sim.mjs` and the calibration.
 | Pentakill | Mobalytics: 15 / 30 / 35% AD and AP for Pentakills; the first 2 / 3 / 4 enemies below 10% Health are executed (ghouls and Iron Maiden not simulated) |
 | Rock | the Infernal Idol is a unit with 300 + 200 Health per Rock star level (GUESS), 40 armor and magic resist, no attack; at level 2 it heals for 10% of Rock damage; at level 4 every 3 s two bolts repeat 18% of Rock damage. Its cast blast (level 3) is not simulated |
 | Boy Band | 2 Rakan clones with 50% Health, 30% damage, the same items and ability |
-| Heartsteel | member bonuses from Mobalytics (Sett 75 Health, Kayn 7% AD, Ezreal 10% Crit, K'Sante 8 Armor/MR, Alune 7% AP, Yone 5% Omnivamp, Aphelios 6% Attack Speed) given to the team for every member fielded; 120% extra for Heartsteels at 7. Biases not modelled |
-| Illbeats | 10 / 15 / 18 Decibels (18: 65% stronger), team gets 50% of the mix (Mobalytics). Stat per Decibel is not published: GUESS 0.5% Damage Amp and 0.3% Durability each |
+| Heartsteel | member bonuses (wiki Prismatic Tour: Sett 75 Health, Kayn 7% AD, Ezreal 10% Crit, K'Sante 8 Armor/MR, Alune 7 AP, Yone 5% Omnivamp, Aphelios 6% Attack Speed) given to the team for every member fielded; 150% extra for Heartsteels at 7. Biases are not modelled. GUESS: from 3 Heartsteels every Heartsteel champion has its "Heartsteel Upgrade" (text from MetaTFT; K'Sante armour/MR and bonus damage, Sett heal, Kayn 35% bonus damage under 70% Health, Ezreal +25% ability damage, Yone +20%, Alune 5 blasts, Aphelios 5 Chakrams) |
+| Illbeats | 10 / 16 / 18 Decibels for 2 / 3 / 4 Illbeats, the mix 50% stronger at 4, team gets 50% of the mix (wiki TFT:ILLBEATS; the launch snapshot says 15 and 65%). Per-Decibel table HP/AD/AP from the wiki (max 10 per stat); gold chance ignored. GUESS: the Mixer is set to the team's main damage type, then Health, then the other |
 | True Damage | A-Side only: 18% / 30% of ability and attack damage dealt again as true damage |
 | Synthwave | at 35% Health a 6 s shield of 50% of healing and shielding received |
 | One Monster Band | Baron Nashor unstoppable; first cast steals 5% AD, AP, Attack Speed, Crit Chance from every enemy |
 | Disco, Ionic Spark, Country, Emo, Windblessed, Melodic Heart, Goth | numbers from Mobalytics (Disco Fever after 6 casts +125% AS; Ionic Spark gifts every 4 s; Country needs 500 bonus Health) |
-| EDM, Producer, Record Mogul | numbers not published. GUESS: EDM +15% damage, Producer turns 1% AD or AS into 1 AP, Record Mogul's contract goes to the ally with the most items |
+| EDM | Vi and Jax get the upgrade from their ability text (MetaTFT): Vi 6 slams instead of 5 (+20% ability damage) and heals 15% of the ability's damage; Jax beams at the 2 nearest enemies |
+| Producer, Record Mogul | numbers not published. GUESS: Producer turns 1% AD or AS into 1 AP, Record Mogul's contract goes to the ally with the most items |
 | 8-Bit, Hype Man, Composer, Indie, Freestyle | no combat effect modelled (prizes, gold, shop) |
 
 Field objects (instruments, the idol, clones): the player places them on the board (the site gives defaults), opponent boards get default places.
@@ -68,7 +69,7 @@ Field objects (instruments, the idol, clones): the player places them on the boa
 ## Not modelled yet
 - Most Set 19 traits (see the table above), set mechanics, augments.
 - Infernal Idol (Rock summon) and other summons, Rakan clones (Boy Band).
-- Artifacts, support items, Tactician's items, a few emblems (about 3.5% of items in real lobbies).
+- Support items, Tactician's items, a few emblems (about 1% of items in real lobbies). Radiant items use the normal item's effect with the radiant's numbers (MetaTFT text). Artifacts: numbers from the text are modelled; stage-based numbers are GUESSES (Lich Bane 150, Wit's End 60, Gambler's Blade at 20 gold, Death's Defiance about 25% less damage); Horizon Focus, Eternal Pact, Aegis of Dawn/Dusk, Void Gauntlet, Luden's Tempest, Forbidden Idol, Mittens and Infinity Force are stats only; Silvermere Dawn's Attack Speed lock and Fishbones' random targets are not modelled.
 - Augments (not in the match data).
 
 ## Item advice check (Dec 2026)

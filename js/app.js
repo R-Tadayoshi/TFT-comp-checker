@@ -392,7 +392,7 @@ function renderTeam() {
   }
   box.replaceChildren(
     h('div', { class: 'board-wrap' }, h('div', { class: 'board', role: 'group', 'aria-label': 'Board: 4 rows of 7 hexes' }, rows)),
-    S.props.length ? h('p', { class: 'small prop-hint', text: propHint() }) : null,
+    ...(S.props.length ? [h('p', { class: 'small prop-hint', text: propHint() })] : []),
     h('p', { class: 'muted small board-hint', text: S.team.length
       ? 'Drag units to place them (drag onto the champion list to remove). Or select a unit and click an empty hex. Arrow keys move the focused unit. Click the stars to change star level.'
       : 'Click or drag champions from the list onto the board. Click a unit to try items on it.' }),
@@ -493,6 +493,22 @@ function guideRows(c, u) {
   return { rows, src: 'calc', basis: 'Not enough real games on this unit yet, so this is a calculated estimate', n: 0, avg: null };
 }
 
+// The radiant and artifact items this unit is most often seen with in real games (they come from anvils, so they sit outside the 3-item builds).
+function specialStrip(c, u, held) {
+  const ctx = realCtx(c);
+  if (!ctx || !ctx.items) return null;
+  const names = held.map((i) => i.name);
+  const rows = Object.entries(ctx.items).filter(([k, v]) => S.itemByName[k] && S.itemByName[k].kind !== 'normal' && !names.includes(k) && v[0] >= 6)
+    .sort((a, b) => b[1][0] - a[1][0]).slice(0, 4);
+  if (!rows.length) return null;
+  return h('div', { class: 'g-special' },
+    h('span', { class: 'muted small', text: 'Radiant and artifact picks' }),
+    h('div', { class: 'g-tiles' }, rows.map(([k, [n, avg]]) => { const it = S.itemByName[k];
+      return h('button', { type: 'button', class: 'g-tile k-' + it.kind, title: `${it.name}\n${srcOf(it)}\n${it.desc}\n${n} of ${ctx.n} full builds, places ${avg.toFixed(2)}`,
+        onclick: () => { if (u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } },
+        pic(it.icon, it.name, 34), h('b', { text: pct(n / ctx.n, 0) }), h('span', { text: avg.toFixed(2) })); })));
+}
+const srcOf = (it) => (it.kind === 'radiant' ? 'Radiant anvil or augment' : 'Artifact anvil or augment');
 function guideCard(u) {
   const c = S.champ[u.id];
   if (!c) return null;
@@ -507,7 +523,10 @@ function guideCard(u) {
   }));
   const need = {};
   for (const it of held) for (const k of it.components) need[k] = (need[k] || 0) + 1;
-  const needLine = held.length ? h('div', { class: 'g-need' }, Object.entries(need).map(([k, n]) => h('span', { class: 'need' }, pic((S.comp[k] || {}).icon, cname(k), 16, 'sq'), h('span', { text: `${n}× ${cname(k)}` })))) : null;
+  const specials = held.filter((it) => it.kind && it.kind !== 'normal');
+  const needLine = held.length ? h('div', { class: 'g-need' },
+    Object.entries(need).map(([k, n]) => h('span', { class: 'need' }, pic((S.comp[k] || {}).icon, cname(k), 16, 'sq'), h('span', { text: `${n}× ${cname(k)}` }))),
+    specials.map((it) => h('span', { class: 'need k-special', title: it.desc }, h('span', { text: `${it.name}: ${srcOf(it)}` })))) : null;
 
   let body;
   let more = null;
@@ -533,10 +552,10 @@ function guideCard(u) {
           const haveIt = its.map((it) => { const i = left.indexOf(it); if (i >= 0) { left.splice(i, 1); return true; } return false; });
           its.forEach((it, i) => { if (!haveIt[i]) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1; });
           const worth = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
-          return h('li', { class: 'g-row g-buildrow', title: its.map((i) => i.name).join(' + ') + (Object.keys(cnt).length ? '\nNeeds ' + Object.entries(cnt).map(([k, n]) => `${n}× ${cname(k)}`).join(', ') : '') + (b.n < 30 ? '\nFew games, treat as a hint' : '') },
+          return h('li', { class: 'g-row g-buildrow', title: its.map((i) => i.name).join(' + ') + (Object.keys(cnt).length ? '\nNeeds ' + Object.entries(cnt).map(([k, n]) => `${n}× ${cname(k)}`).join(', ') : '') + its.filter((it) => it.kind && it.kind !== 'normal').map((it) => `\n${it.name}: ${srcOf(it)}`).join('') + (b.n < 30 ? '\nFew games, treat as a hint' : '') },
             h('span', { class: 'g-icons' }, its.map((it, i) => {
               const have = haveIt[i];
-              return h('button', { type: 'button', class: 'g-ic' + (have ? ' have' : ''), title: have ? `${it.name} (already on ${c.name})` : `Put ${it.name} on ${c.name}`,
+              return h('button', { type: 'button', class: 'g-ic' + (have ? ' have' : '') + (it.kind && it.kind !== 'normal' ? ' k-' + it.kind : ''), title: have ? `${it.name} (already on ${c.name})` : `Put ${it.name} on ${c.name}`,
                 onclick: () => { if (!have && u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } }, pic(it.icon, it.name, 34));
             })),
             h('span', { class: 'g-num' }, h('b', { class: worth, text: b.avg.toFixed(2) }),
@@ -547,7 +566,7 @@ function guideCard(u) {
     if (widened) g.basis = `${c.name} in every comp, because ${ctxR.trait} comps had too few builds with these items.`;
   } else {
     // no full builds known: show single items as small tiles (icon, share of builds, average placement)
-    body = h('div', { class: 'g-tiles' }, g.rows.slice(0, 8).map((r) => h('button', { type: 'button', class: 'g-tile', title: `${r.it.name}\n${r.it.components.map(cname).join(' + ')}${g.src === 'calc' ? '\nCalculated estimate' : ''}`,
+    body = h('div', { class: 'g-tiles' }, g.rows.slice(0, 8).map((r) => h('button', { type: 'button', class: 'g-tile', title: `${r.it.name}\n${r.it.kind && r.it.kind !== 'normal' ? srcOf(r.it) : r.it.components.map(cname).join(' + ')}${g.src === 'calc' ? '\nCalculated estimate' : ''}`,
       onclick: () => { if (u.items.length < MAX_ITEMS) { u.items.push(r.it.id); persist(); render(); } } },
       pic(r.it.icon, r.it.name, 34),
       h('b', { text: r.share != null ? pct(r.share, 0) : '~' }),
@@ -559,7 +578,7 @@ function guideCard(u) {
       pic(c.icon, c.name, 40),
       h('div', { class: 'g-title' }, h('b', { text: c.name }), h('span', { class: 'muted small', text: g.src === 'real' ? `usually places ${g.avg.toFixed(2)}${held.length ? ' with these items' : ''}` : g.src === 'meta' ? 'MetaTFT item list (no full builds)' : 'estimate' })),
       slots),
-    needLine, body, more,
+    needLine, body, more, specialStrip(c, u, held),
     h('p', { class: 'muted small g-basis', text: g.basis.replace(/, \d+ full builds$/, '') }));
 }
 
@@ -667,8 +686,8 @@ async function boot() {
     });
     S.data = data;
     S.champ = Object.fromEntries(data.champions.map((c) => [c.id, c]));
-    S.item = Object.fromEntries(data.items.map((i) => [i.id, i]));
-    S.itemByName = Object.fromEntries(data.items.map((i) => [i.name, i]));
+    S.item = Object.fromEntries([...data.items, ...(data.specialItems || [])].map((i) => [i.id, i]));
+    S.itemByName = Object.fromEntries([...data.items, ...(data.specialItems || [])].map((i) => [i.name, i]));
     S.trait = Object.fromEntries(data.traits.map((t) => [t.name, t]));
     S.comp = Object.fromEntries(data.components.map((k) => [k.id, k]));
 

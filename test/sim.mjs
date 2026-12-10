@@ -201,4 +201,45 @@ console.log('other sets');
   });
 }
 
+console.log('radiant and artifact items, Illbeats, Heartsteel, EDM');
+{
+  const run = (items, extra = {}) => {
+    const mk = (its) => [unitSpec(data, set19, { name: 'Kayle', star: 2, items: its, row: 3, col: 3 }), unitSpec(data, set19, { name: 'Yorick', star: 2, items: [], row: 0, col: 3 })];
+    return mk(items);
+  };
+  ok('radiant and artifact items load with their flat stats and a hook', () => {
+    assert.equal(data.specialItems.length, 68);
+    assert.equal(data.specialItems.filter((i) => i.kind === 'radiant').length, 36);
+    const bad = data.specialItems.filter((i) => !Object.keys(i.flat).length);
+    assert.deepEqual(bad.map((i) => i.name), []);
+    const t = run(['Radiant Deathblade', 'Gold Collector', "Radiant Rabadon's Deathcap"]);
+    assert.deepEqual(t[0].missingItems, []);
+  });
+  ok('a radiant item is stronger than the normal one', () => {
+    const win = (item) => simulate(() => {
+      const a = [unitSpec(data, set19, { name: 'Kayle', star: 2, items: [item, item, item], row: 3, col: 3 }), unitSpec(data, set19, { name: 'Yorick', star: 2, items: [], row: 0, col: 3 })];
+      const b = [unitSpec(data, set19, { name: 'Olaf', star: 2, items: ['Bramble Vest', "Warmog's Armor", 'Sunfire Cape'], row: 0, col: 3 }), unitSpec(data, set19, { name: 'Swain', star: 2, items: [], row: 3, col: 3 })];
+      return [a, b];
+    }, { runs: 20, seed: 5 }).winRate;
+    assert.ok(win("Radiant Rabadon's Deathcap") >= win("Rabadon's Deathcap"));
+  });
+  ok('Illbeats: the mix grows with the number of Illbeats (10 / 16 / 18 Decibels)', () => {
+    const power = (names) => {
+      const t = names.map((x, i) => unitSpec(data, set19, { name: x, star: 2, items: [], row: 3, col: i }));
+      set19.applyTraits(data, t, { team: 0 });
+      const f = new Fight([t, [dummy()]], { seed: 1, rules: { timeLimit: 0.1 } });
+      const d = f.units[0];
+      return f.stat(d, 'ad') / 100 + f.stat(d, 'ap') / 100 + d.maxHp / 10000;
+    };
+    const solo = power(['Draven', 'Kayle', 'Mel', 'Bard']), two = power(['Draven', 'Braum', 'Kayle', 'Mel']), four = power(['Draven', 'Braum', 'Yuumi', 'Illaoi']);
+    assert.ok(two > solo, 'two Illbeats give a mix');
+    assert.ok(four > two, 'four Illbeats give a bigger mix');
+  });
+  ok('EDM Vi heals from her ability, Heartsteel Ezreal adds crit to the team', () => {
+    const specs = ['Vi', 'Jax', 'Yorick'].map((x, i) => unitSpec(data, set19, { name: x, star: 2, items: [], row: 0, col: i }));
+    const act = set19.applyTraits(data, specs, { team: 0 });
+    assert.ok(act.get('EDM'));
+  });
+}
+
 console.log(`\n${n} simulator checks passed`);

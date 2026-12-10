@@ -20,7 +20,7 @@ const RULES = process.env.RULES ? JSON.parse(process.env.RULES) : undefined;
 if (process.env.ITEM_SCALE) set19.itemStatScale = Number(process.env.ITEM_SCALE);
 const data = buildFromSnapshot(JSON.parse(readFileSync(new URL('../../config/snapshots/set19.source.json', import.meta.url), 'utf8')));
 const champById = new Map(data.champions.map((c) => [c.id, c]));
-const itemById = new Map([...data.items, ...data.components].map((i) => [i.id, i]));
+const itemById = new Map([...data.items, ...data.specialItems, ...data.components].map((i) => [i.id, i]));
 const traitById = new Map(data.traits.map((t) => [t.id, t.name]));
 
 const missing = { units: new Map(), items: new Map(), radiant: 0, emblems: 0, unitsTotal: 0, itemsTotal: 0, tierA: 0 };

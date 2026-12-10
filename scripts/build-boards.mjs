@@ -7,14 +7,12 @@ import { buildFromSnapshot } from '../js/snapshot.js';
 const [DIR, OUT = 'data/boards.json'] = process.argv.slice(2);
 const data = buildFromSnapshot(JSON.parse(readFileSync(new URL('../config/snapshots/set19.source.json', import.meta.url), 'utf8')));
 const champ = new Map(data.champions.map((c) => [c.id, c]));
-const item = new Map(data.items.map((i) => [i.id, i]));
+const item = new Map([...data.items, ...data.specialItems].map((i) => [i.id, i]));
 const traitName = new Map(data.traits.map((t) => [t.id, t.name]));
 const extra = data.meta.extraItemStats || {};
 
 function itemName(id) {
   if (item.has(id)) return { name: item.get(id).name };
-  const base = id.replace(/_?Radiant$/, '');
-  if (base !== id && item.has(base)) return { name: item.get(base).name };
   const em = /^DA_(.+19)_Emblem$/.exec(id);
   if (em && traitName.has('DA_' + em[1])) return { trait: traitName.get('DA_' + em[1]) };
   return null;
