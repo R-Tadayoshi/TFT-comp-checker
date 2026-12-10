@@ -2,7 +2,7 @@ import { loadData } from './loader.js';
 import { computeStats, scoreOf, guessMode, MODES } from './engine.js';
 import { applyTraits } from './traits.js';
 import { loadRealStats, context as realContext, itemRows as realRows, enoughData, conditional, buildsWith, mainRole, confidence } from './realstats.js';
-import { loadBoards, fightAll, itemEffects } from './simpanel.js';
+import { loadBoards, fightAll, itemEffects, searchLayout } from './simpanel.js';
 import { ROWS as BROWS, COLS, SIZE, firstFree } from './board.js';
 
 /* ───────────── tiny DOM helpers ───────────── */
@@ -566,17 +566,31 @@ async function runSim() {
       r.effects.length ? h('ul', { class: 'sim-list' }, r.effects.map((e) => { const it = S.itemByName[e.item]; return h('li', null, it ? pic(it.icon, it.name, 24) : null, h('span', { text: e.unit }), h('b', { class: e.gain >= 0 ? 'up' : 'down', text: (e.gain >= 0 ? '+' : '−') + Math.abs(Math.round(e.gain * 100)) + ' pts' })); })) : h('p', { class: 'muted small', text: 'No items on your board yet.' }),
       h('p', { class: 'muted small', text: 'Each line is the drop in win rate when that one item is taken off. Differences of 1 or 2 points are noise.' }));
   } });
+  const layoutBox = h('div', { class: 'sim-layout' });
+  const layBtn = h('button', { class: 'btn', type: 'button', text: 'Try other positions', onclick: async () => {
+    layBtn.disabled = true; layBtn.textContent = 'Working…';
+    const r = await searchLayout(S.data, team, S.boards, (f) => { layBtn.textContent = `Working… ${Math.round(f * 100)}%`; }, { level: Math.max(S.team.length, 8) });
+    layBtn.remove();
+    const gain = Math.round((r.after - r.before) * 100);
+    if (!r.changed || gain < 2) { layoutBox.replaceChildren(h('h3', { class: 'h3', text: 'Positions' }), h('p', { class: 'muted small', text: 'No clearly better layout found. Yours holds up.' })); return; }
+    const cell = (row, col) => { const u = r.team.find((x) => x.pos === row * COLS + col); const c = u ? data0(u.name) : null; return h('span', { class: 'mini-hex' + (c ? ' on' : ''), title: u ? u.name : '' }, c ? pic(c.icon, c.name, 26) : null); };
+    layoutBox.replaceChildren(h('h3', { class: 'h3', text: 'Better positions' }),
+      h('p', { class: 'small', text: `About ${Math.round(r.before * 100)}% → ${Math.round(r.after * 100)}% win rate. Top row is the front.` }),
+      h('div', { class: 'mini-board' }, [0, 1, 2, 3].map((row) => h('div', { class: 'mini-row' + (row % 2 ? ' odd' : '') }, [0, 1, 2, 3, 4, 5, 6].map((col) => cell(row, col))))),
+      h('button', { class: 'btn', type: 'button', text: 'Use this layout', onclick: () => { r.team.forEach((u, i) => { if (S.team[i]) S.team[i].pos = u.pos; }); persist(); render(); layoutBox.replaceChildren(h('p', { class: 'muted small', text: 'Layout applied to your board.' })); } }),
+      h('p', { class: 'muted small', text: 'A search over a few dozen layouts, not every one. Treat it as a hint.' }));
+  } });
   out.replaceChildren(h('div', { class: 'sim-top' },
     h('div', { class: 'sim-rates' },
       h('div', { class: 'sim-big' }, h('b', { text: Math.round((res.mid ?? res.winRate) * 100) + '%' }), h('span', { text: 'win rate against average boards (3rd to 5th place)' })),
       h('div', { class: 'sim-big small' }, h('b', { text: Math.round((res.top ?? res.winRate) * 100) + '%' }), h('span', { text: 'against the boards that won (1st or 2nd)' }))),
-    effBtn),
+    h('div', { class: 'sim-btns' }, layBtn, effBtn)),
   h('div', { class: 'sim-cols' },
     h('div', null, h('h3', { class: 'h3', text: 'Damage dealt per fight' }),
       h('ul', { class: 'sim-bars' }, [...res.units].sort((a, b) => b.dealt - a.dealt).map((u) => { const c = data0(u.name); return h('li', null, c ? pic(c.icon, c.name, 24) : null, h('span', { class: 'bar' }, h('i', { style: `width:${Math.round((u.dealt / maxDealt) * 100)}%` })), h('b', { text: Math.round(u.dealt).toLocaleString() })); }))),
     h('div', null, h('h3', { class: 'h3', text: 'Hardest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(0, 5).map(row)),
       h('h3', { class: 'h3', text: 'Easiest boards' }), h('ul', { class: 'sim-list' }, sorted.slice(-3).reverse().map(row)))),
-  effectBox);
+  layoutBox, effectBox);
   btn.disabled = false;
 }
 const data0 = (name) => S.data.champions.find((c) => c.name === name);

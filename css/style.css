@@ -422,3 +422,11 @@ input[type='search']::placeholder { color: var(--dim); }
 .sim-list li > span:not(.pic) { flex:1; } .sim-list b.up, .sim-big + .x { color:var(--gain); } .sim-list b.down { color:#d98a8a; }
 
 .sim-rates { display:flex; flex-direction:column; gap:4px; } .sim-big.small b { font-size:1.4rem; }
+
+.sim-btns{display:flex;gap:8px;flex-wrap:wrap}
+.sim-layout{margin-top:16px}
+.mini-board{display:inline-flex;flex-direction:column;gap:2px;margin:8px 0 12px}
+.mini-row{display:flex;gap:2px}.mini-row.odd{margin-left:15px}
+.mini-hex{width:30px;height:30px;border-radius:7px;background:var(--moss-2);display:inline-flex;align-items:center;justify-content:center;overflow:hidden}
+.mini-hex.on{background:var(--moss-3)}
+.mini-hex img,.mini-hex .pic{width:26px;height:26px;border-radius:6px}

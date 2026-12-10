@@ -27,8 +27,10 @@ function trimItems(board, budget) {
   for (const i of order) { const n = Math.min(board.units[i].items.length, left); keep.set(i, n); left -= n; }
   return board.units.map((u, i) => ({ ...u, items: u.items.slice(0, keep.get(i)) }));
 }
-function theirs(data, board, budget) {
-  const specs = trimItems(board, budget).map((u) => ({ ...unitSpec(data, set19, u), extraTraits: u.extraTraits || [] }));
+// Real games do not record where units stood, so each opponent layout is a guess (tanks in front, the rest behind).
+// Every board is fought in both orientations (as guessed and mirrored left to right) so no result hangs on one guess.
+function theirs(data, board, budget, flip = false) {
+  const specs = trimItems(board, budget).map((u) => ({ ...unitSpec(data, set19, flip ? { ...u, col: COLS - 1 - (u.col ?? 3) } : u), extraTraits: u.extraTraits || [] }));
   set19.applyTraits(data, specs, { level: 9 });
   return specs;
 }
@@ -41,15 +43,19 @@ export function fightAll(data, team, boards, { runs = 3, level = 9 } = {}) {
   const per = new Map();
   const tiers = {};
   boards.forEach((b, i) => {
-    const r = simulate(() => [mine(data, team, level), theirs(data, b, budget)], { runs, seed: 100 + i * 17 });
-    rows.push({ label: b.label, tier: b.tier, count: b.count, win: r.winRate });
-    tiers[b.tier] = tiers[b.tier] || { w: 0, n: 0 }; tiers[b.tier].w += r.winRate * r.runs; tiers[b.tier].n += r.runs;
-    wins += r.winRate * r.runs; total += r.runs;
-    for (const u of r.units.filter((x) => x.team === 0)) {
-      const p = per.get(u.name) || { name: u.name, dealt: 0, taken: 0, survived: 0, n: 0 };
-      p.dealt += u.dealt; p.taken += u.taken; p.survived += u.survived; p.n++;
-      per.set(u.name, p);
+    let w = 0, n = 0;
+    for (const flip of [false, true]) {
+      const r = simulate(() => [mine(data, team, level), theirs(data, b, budget, flip)], { runs, seed: 100 + i * 17 + (flip ? 7 : 0) });
+      w += r.winRate * r.runs; n += r.runs;
+      for (const u of r.units.filter((x) => x.team === 0)) {
+        const p = per.get(u.name) || { name: u.name, dealt: 0, taken: 0, survived: 0, n: 0 };
+        p.dealt += u.dealt; p.taken += u.taken; p.survived += u.survived; p.n++;
+        per.set(u.name, p);
+      }
     }
+    rows.push({ label: b.label, tier: b.tier, count: b.count, win: w / n });
+    tiers[b.tier] = tiers[b.tier] || { w: 0, n: 0 }; tiers[b.tier].w += w; tiers[b.tier].n += n;
+    wins += w; total += n;
   });
   const units = [...per.values()].map((p) => ({ name: p.name, dealt: p.dealt / p.n, taken: p.taken / p.n, survived: p.survived / p.n }));
   const by = (k) => (tiers[k] ? tiers[k].w / tiers[k].n : null);
@@ -70,4 +76,32 @@ export async function itemEffects(data, team, boards, onProgress, opts) {
     await tick();
   }
   return { base, effects: out.sort((a, b) => b.gain - a.gain) };
+}
+
+// Looks for a better layout for the same units: swaps and moves, keeping a change only when it clearly helps.
+// Every try uses the same fights (same seeds), so a difference comes from the layout, not from luck.
+export async function searchLayout(data, team, boards, onProgress, { tries = 28, runs = 1, level = 9 } = {}) {
+  const score = (t) => fightAll(data, t, boards, { runs, level }).winRate;
+  let best = team.map((u) => ({ ...u })), bestScore = score(best);
+  const start = bestScore;
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let k = 0; k < tries; k++) {
+    const t = best.map((u) => ({ ...u }));
+    const i = Math.floor(rnd() * t.length);
+    if (rnd() < 0.5 && t.length > 1) {
+      let j = Math.floor(rnd() * t.length); if (j === i) j = (j + 1) % t.length;
+      [t[i].pos, t[j].pos] = [t[j].pos, t[i].pos];
+    } else {
+      const taken = new Set(t.map((u) => u.pos));
+      const free = []; for (let p = 0; p < 28; p++) if (!taken.has(p)) free.push(p);
+      if (!free.length) continue;
+      t[i].pos = free[Math.floor(rnd() * free.length)];
+    }
+    const sc = score(t);
+    if (sc > bestScore + 0.015) { best = t; bestScore = sc; }
+    if (onProgress) onProgress((k + 1) / tries);
+    await tick();
+  }
+  return { team: best, before: start, after: bestScore, changed: best.some((u, i) => u.pos !== team[i].pos) };
 }
