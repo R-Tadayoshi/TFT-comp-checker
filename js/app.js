@@ -868,13 +868,15 @@ function guideCard(u) {
           for (const it of its) if (!held.includes(it)) for (const k of it.components) cnt[k] = (cnt[k] || 0) + 1;
           const cls = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
           const worth = b.delta < -0.05 ? 'up' : b.delta > 0.05 ? 'down' : '';
-          const comps = Object.entries(cnt).flatMap(([k, n]) => Array.from({ length: n }, () => k));
-          return h('li', null, h('button', { class: 'g-row g-buildrow', type: 'button', title: its.map((i) => i.name).join(' + ') + (b.n < 30 ? '\nFew games, treat as a hint' : '') + '\nClick to use this build',
-            onclick: () => { u.items = its.map((i) => i.id).slice(0, MAX_ITEMS); persist(); render(); } },
-            h('span', { class: 'g-icons' }, its.map((it) => h('span', { class: 'g-ic' + (held.includes(it) ? ' have' : '') }, pic(it.icon, it.name, 34)))),
-            h('span', { class: 'g-comps', 'aria-label': 'Components still needed' }, comps.map((k) => pic((S.comp[k] || {}).icon, cname(k), 16, 'sq'))),
+          return h('li', { class: 'g-row g-buildrow', title: its.map((i) => i.name).join(' + ') + (b.n < 30 ? '\nFew games, treat as a hint' : '') },
+            h('span', { class: 'g-icons' }, its.map((it) => {
+              const have = held.includes(it);
+              return h('button', { type: 'button', class: 'g-ic' + (have ? ' have' : ''), title: have ? `${it.name} (already on ${c.name})` : `Put ${it.name} on ${c.name}`,
+                onclick: () => { if (!have && u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } }, pic(it.icon, it.name, 34));
+            })),
+            h('span', { class: 'g-comps', 'aria-label': 'Components still needed' }, Object.entries(cnt).map(([k, n]) => h('span', { class: 'g-comp', title: cname(k) }, `${n}×`, pic((S.comp[k] || {}).icon, cname(k), 18, 'sq')))),
             h('span', { class: 'g-num' }, h('b', { class: worth, text: b.avg.toFixed(2) }),
-              h('span', { class: 'g-n' + (b.n < 30 ? ' few' : ''), text: `${b.n}` }))));
+              h('span', { class: 'g-n' + (b.n < 30 ? ' few' : ''), text: `${b.n}` })));
         }))
       : h('p', { class: 'muted small', text: held.length ? 'No recorded builds have all of these items. Click one above to take it off.' : 'Not enough games yet.' });
     if (widened) g.basis = `${c.name} in every comp, because ${ctxR.trait} comps had too few builds with these items.`;
@@ -987,7 +989,6 @@ function render() {
   renderTeam();
   renderTraits();
   renderGuide();
-  renderLab();
   if (focus) {
     const el = document.querySelector(`[data-fk="${CSS.escape(focus)}"]`);
     if (el) { el.focus({ preventScroll: true }); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); }

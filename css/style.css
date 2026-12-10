@@ -383,3 +383,11 @@ input[type='search']::placeholder { color: var(--dim); }
 .g-n { color:var(--dim); font-size:.78rem; min-width:2.2em; text-align:right; }
 .g-n.few { opacity:.5; font-style:italic; }
 .g-basis { font-size:.72rem; opacity:.7; }
+
+.g-buildrow { cursor:default; }
+.g-ic { background:none; padding:2px; border:1px solid transparent; border-radius:9px; cursor:pointer; }
+.g-ic:hover { border-color:var(--lichen); background:var(--moss-3); }
+.g-ic.have { cursor:default; }
+.g-comps { gap:8px !important; max-width:none !important; opacity:.75 !important; }
+.g-comp { display:inline-flex; align-items:center; gap:2px; font-size:.74rem; color:var(--dim); }
+.g-comps { flex-wrap:nowrap !important; justify-content:flex-end; }
