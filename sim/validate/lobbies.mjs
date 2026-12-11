@@ -21,6 +21,7 @@ const RULES = process.env.RULES ? JSON.parse(process.env.RULES) : undefined;
 if (process.env.ITEM_SCALE) set19.itemStatScale = Number(process.env.ITEM_SCALE);
 const data = buildFromSnapshot(JSON.parse(readFileSync(new URL('../../config/snapshots/set19.source.json', import.meta.url), 'utf8')));
 const champById = new Map(data.champions.map((c) => [c.id, c]));
+const champByName = new Map(data.champions.map((c) => [c.name, c.id]));
 const itemById = new Map([...data.items, ...data.specialItems, ...data.components].map((i) => [i.id, i]));
 const traitById = new Map(data.traits.map((t) => [t.id, t.name]));
 
@@ -62,15 +63,29 @@ function boardSpecs(player, level = 8) {
     (isFront ? front : back).push({ name: c.name, star: Math.min(3, u.star), items, extraTraits, extraFlat });
   }
   const placed = [];
-  if (process.env.POS !== 'corners') { // default: middle-out on both rows (corners tested worse on real lobbies)
+  const POS = process.env.POS || 'range'; // tested on 150 lobbies: range 0.773, random 0.763, mid 0.755, hp 0.753 (rank correlation)
+  const fcols = [3, 2, 4, 1, 5, 0, 6], bcols = [0, 6, 1, 5, 2, 4, 3];
+  const hpOf = (u) => (champById.get(champByName.get(u.name))?.stats.hp || 0) * Math.pow(1.8, u.star - 1);
+  let seed = 7 + player.units.length * 31 + (player.placement || 0);
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  if (POS === 'mid') { // middle-out on both rows
     const cols = [3, 2, 4, 1, 5, 0, 6];
     front.forEach((u, i) => placed.push({ ...u, row: i < 7 ? 0 : 1, col: cols[i % 7] }));
     back.forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: cols[(i + 3) % 7] }));
-  } else {
-    // Frontline from the middle out; backline from the corners in, best-itemized carries in the corners.
-    const fcols = [3, 2, 4, 1, 5, 0, 6], bcols = [0, 6, 1, 5, 2, 4, 3];
+  } else if (POS === 'corners') {
     front.sort((a, b) => b.items.length - a.items.length).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 0 : 1, col: fcols[i % 7] }));
     back.sort((a, b) => b.items.length - a.items.length).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: bcols[i % 7] }));
+  } else if (POS === 'hp') { // tankiest in the middle of the front row, best-itemised carries in the back corners
+    front.sort((a, b) => hpOf(b) - hpOf(a)).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 0 : 1, col: fcols[i % 7] }));
+    back.sort((a, b) => b.items.length - a.items.length).forEach((u, i) => placed.push({ ...u, row: i < 7 ? 3 : 2, col: bcols[i % 7] }));
+  } else if (POS === 'range') { // row by attack range: 1 -> front, 2 -> second, 3 -> third, 4+ -> back
+    const all = [...front, ...back].sort((a, b) => hpOf(b) - hpOf(a));
+    const rowOf = (u) => { const r = champById.get(champByName.get(u.name)).stats.range; return r <= 1 ? 0 : r <= 2 ? 1 : r <= 3 ? 2 : 3; };
+    const used = new Map();
+    for (const u of all) { const row = rowOf(u); const k = used.get(row) || 0; used.set(row, k + 1); placed.push({ ...u, row, col: fcols[k % 7] }); }
+  } else if (POS === 'random') { // unknown real positions: random columns inside the same rows
+    for (const [list, rows] of [[front, [0, 1]], [back, [3, 2]]]) { const cs = shuffle(fcols.slice()); shuffle(list.slice()).forEach((u, i) => placed.push({ ...u, row: rows[i < 7 ? 0 : 1], col: cs[i % 7] })); }
   }
   return () => {
     const specs = placed.map((p) => {

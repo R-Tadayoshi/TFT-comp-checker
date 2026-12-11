@@ -93,3 +93,5 @@ and replace the scripts and trait rules as numbers become known. Tests: `node te
 | Evelynn | Untargetable for 15 s at combat start when 3+ other allies are alive (wiki). |
 | Gragas | +12% heal and bonus damage per 3-star K/DA ally (wiki). |
 | K/DA GIRLS | At 21 star levels, 3-star K/DA members ascend to 4-star. GUESS: which units ascend (wiki and snapshot do not say). 4-star ability numbers are 1.75x the 3-star ones (matches Neeko and Lillia on the wiki). |
+
+Placement test (validator only, real positions are not in the lobby data), 150 lobbies, rank correlation / pairs right: range rows 0.773 / 81.9%, random columns 0.763 / 81.2%, middle-out 0.755 / 80.9%, tank-centred 0.753 / 80.5%. Comp-level: range 0.596, middle-out 0.593, random 0.575. Range rows (range 1 front, 2 second, 3 third, 4+ back) is the default.
