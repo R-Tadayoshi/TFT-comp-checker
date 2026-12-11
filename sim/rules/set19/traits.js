@@ -120,8 +120,8 @@ export const traits = {
   'Ionic Spark'(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Ionic Spark')) return;
     f.addMaxHp(u, pick(lvl, [100, 225, 400, 400]));
-    f.every(u, 4, () => { f.heal(u, u, u.maxHp * 0.02); f.mod(u, { stat: 'as', add: 0.08 }); }); // Mobalytics: gifts every 4 s, letters 2% Health and 8% Attack Speed
-    if (lvl >= 2) { if (u.base.ad >= 40) f.mod(u, { stat: 'ad', add: 0.22 }); else f.mod(u, { stat: 'ap', add: 22 }); }
+    f.every(u, 4, () => { f.heal(u, u, u.maxHp * 0.02); f.mod(u, { stat: 'as', add: 0.07 }); }); // wiki TFT:Ionic Spark: gifts every 4 s, letters restore 2% Health and grant 7% Attack Speed
+    if (lvl >= 2) { if (u.base.ad >= 40) f.mod(u, { stat: 'ad', add: 0.25 }); else f.mod(u, { stat: 'ap', add: 25 }); } // 5+: personalized gifts, 25% AD or AP (GUESS: once, not every 4 s)
   },
   Slayer(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Slayer')) return;
@@ -136,7 +136,15 @@ export const traits = {
     let casts = 0, fever = false; // Disco Fever after 6 casts: +125% Attack Speed (Mobalytics)
     f.on(u, 'cast', () => { if (++casts >= 6 && !fever) { fever = true; f.mod(u, { stat: 'as', add: 1.25 }); } });
   },
-  Prodigy(f, u, lvl, { data }) { f.mod(u, { stat: 'manaRegen', add: pick(lvl, [2, 3, 5, 6]) * (has(data, u.name, 'Prodigy') ? 2 : 1) }); }, // GUESS: hidden numbers. Tested against real comps: giving the team only 1 made Prodigy comps much worse
+  Prodigy(f, u, lvl, { data }) {
+    // wiki TFT:Prodigy (Set 19): the team gains 1 Mana Regen, Prodigies gain 2 / 3 / 5 / 6; at 5 the lowest Health ally heals for 10% of the damage Prodigies' abilities deal
+    const mine = has(data, u.name, 'Prodigy');
+    f.mod(u, { stat: 'manaRegen', add: mine ? pick(lvl, [2, 3, 5, 6]) : 1 });
+    if (mine && lvl >= 4) f.on(u, 'dealDamage', (f, u, tgt, info) => {
+      if (!info.ability) return;
+      const al = f.allies(u); if (al.length) f.heal(u, al.reduce((x, y) => (y.hp / y.maxHp < x.hp / x.maxHp ? y : x)), info.amount * 0.1);
+    });
+  },
   'Beat Master'(f, u) { u.beatMaster = true; },
   Renegade(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Renegade')) return;
