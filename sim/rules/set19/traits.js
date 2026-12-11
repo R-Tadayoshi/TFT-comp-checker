@@ -384,7 +384,14 @@ function propUnits(data, specs, props, active) {
 
 // Set 19 specifics run before the traits are installed: K/DA star count and the Manager's spotlight unit.
 function prepare(data, specs, active) {
-  if (active.has('K/DA')) active.get('K/DA').stars = specs.filter((s) => has(data, s.name, 'K/DA')).reduce((a, s) => a + (s.star || 1), 0);
+  if (active.has('K/DA')) {
+    const kda = specs.filter((s) => has(data, s.name, 'K/DA'));
+    const stars = kda.reduce((a, s) => a + (s.star || 1), 0);
+    active.get('K/DA').stars = stars;
+    // GIRLS (21 star levels): K/DA members ascend to 4-star. GUESS: the 3-star ones (wiki and snapshot do not say which)
+    if (stars >= 21) for (const s of kda) if (s.star === 3) { s.star = 4; s.base = { ...s.base, hp: s.base.hp * 1.8, ad: s.base.ad * 1.5 }; }
+    for (const s of kda) s.tags = [...(s.tags || []), 'K/DA'];
+  }
   const carry = specs.filter((s) => !s.summon).sort((a, b) => (b.itemCount || 0) - (a.itemCount || 0))[0];
   if (carry && active.has('Manager')) carry.spotlight = true;
 }

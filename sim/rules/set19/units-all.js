@@ -4,7 +4,7 @@
 //
 // Scaling words in the text:  AP -> x AP/100   AD -> x AD / base AD   AD/AP -> both   (nothing) -> flat.
 
-const S = (u, v) => (Array.isArray(v) ? v[Math.min(2, u.star - 1)] : v);
+const S = (u, v) => (Array.isArray(v) ? v[Math.min(2, u.star - 1)] * (u.star >= 4 ? 1.75 : 1) : v); // 4-star: about 1.75x the 3-star numbers (Neeko 155 -> 275, Lillia 270 -> 460 on the wiki)
 const ap = (f, u) => f.stat(u, 'ap') / 100;
 const adr = (f, u) => (u.base.ad > 0 ? f.stat(u, 'ad') / u.base.ad : 1);
 const scale = (f, u, k) => (k === 'AP' ? ap(f, u) : k === 'AD' ? adr(f, u) : k === 'ADAP' ? ap(f, u) * adr(f, u) : 1);
@@ -80,10 +80,12 @@ export const unitsAll = {
 
   Gragas: B({
     cast(f, u) {
-      const until = f.time + 5;
-      for (let s = 1; s <= 5; s++) f.after(s, () => healSelf(f, u, [56, 61, 68], 'AP', 0.02), u);
-      if (!u.gragasHook) { u.gragasHook = true; f.on(u, 'hit', (f, u, t) => { if (f.time < u.gragasUntil) raw(f, u, t, S(u, [60, 80, 100]) * ap(f, u) + u.maxHp * 0.06); }); }
-      u.gragasUntil = until;
+      // wiki: heals 2% max HP + 60/66/74% AP per second and deals 6% max HP + 60/66/74% AP bonus magic damage on attack for 5 s; both +12% for every 3-star K/DA ally
+      const k = 1 + 0.12 * f.allies(u, false).filter((x) => x.star >= 3 && x.tags.has('K/DA')).length;
+      u.gragasK = k;
+      for (let s = 1; s <= 5; s++) f.after(s, () => healSelf(f, u, [56, 61, 68], 'AP', 0.02 * k), u);
+      if (!u.gragasHook) { u.gragasHook = true; f.on(u, 'hit', (f, u, t) => { if (f.time < u.gragasUntil) raw(f, u, t, (S(u, [60, 80, 100]) * ap(f, u) + u.maxHp * 0.06) * u.gragasK); }); }
+      u.gragasUntil = f.time + 5;
     },
   }),
 
@@ -567,7 +569,7 @@ export const unitsAll = {
 
   // Teleport behind the target at combat start is not simulated; the 15 s enshroud is counted as 50% Durability.
   Evelynn: B({
-    install(f, u) { f.on(u, 'combatStart', () => { if (f.allies(u, false).length >= 3) f.mod(u, { stat: 'dur', add: 0.5, until: 15 }); }); },
+    install(f, u) { f.on(u, 'combatStart', () => { if (f.allies(u, false).length >= 3) { f.mod(u, { stat: 'dur', add: 0.5, until: 15 }); f.status(u, 'untargetable', 15); } }); }, // enshrouded for 15 s: untargetable to attacks
     cast(f, u, t) { hit(f, u, t, [230, 345, 550], 'AP', 'magic', { mrPen: 0.4 }); for (const e of others(f, t || u, 1, u, t)) hit(f, u, e, [90, 135, 215], 'AP', 'magic', { mrPen: 0.4 }); },
   }),
 

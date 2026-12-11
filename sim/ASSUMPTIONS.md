@@ -88,3 +88,7 @@ Revisit when the simulator beats the board-value baseline in sim/validate/lobbie
 units by the role template (tier C), and traits whose tier text holds simple stat bonuses ("12% AP", "40 Armor") applied from that text
 (the panel lists them as "roughly modelled"). To support a new set properly, copy `sim/rules/set19/`, register it in `sim/rules/index.js`,
 and replace the scripts and trait rules as numbers become known. Tests: `node test/sim.mjs`.
+
+| Evelynn | Untargetable for 15 s at combat start when 3+ other allies are alive (wiki). |
+| Gragas | +12% heal and bonus damage per 3-star K/DA ally (wiki). |
+| K/DA GIRLS | At 21 star levels, 3-star K/DA members ascend to 4-star. GUESS: which units ascend (wiki and snapshot do not say). 4-star ability numbers are 1.75x the 3-star ones (matches Neeko and Lillia on the wiki). |
