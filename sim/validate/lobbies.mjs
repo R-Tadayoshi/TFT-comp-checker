@@ -6,6 +6,7 @@
 // Output: Spearman rank correlation per lobby (1 = perfect order, 0 = random), averaged, next to a naive baseline
 // (the board's gold value), plus what the boards contained that the simulator cannot model yet.
 
+//   COMPS=1 node sim/validate/lobbies.mjs <matches-dir> 1   (comp-level test: win rate of each comp vs its real average placement; env MINN, FIELD, PER)
 import { readFileSync, readdirSync } from 'node:fs';
 import { unitSpec, pushFlat } from '../core/build.js';
 import { simulate } from '../core/harness.js';
@@ -95,6 +96,47 @@ function spearman(pred, real) {
   const n = a.length;
   const d2 = a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0);
   return 1 - (6 * d2) / (n * (n * n - 1));
+}
+
+// Level 2 accuracy test (COMPS=1): does the simulator rank whole comps like real games do? Comps are the boards' two biggest traits.
+// Each comp's boards (level 8-9) fight a fixed field of boards from every comp; its win rate is compared with the comp's real average placement.
+if (process.env.COMPS) {
+  const rng = (() => { let x = 12345; return () => { x = (x * 1664525 + 1013904223) % 4294967296; return x / 4294967296; }; })();
+  const pickN = (arr, k) => { const a = arr.slice(); const out = []; while (a.length && out.length < k) out.push(a.splice(Math.floor(rng() * a.length), 1)[0]); return out; };
+  const groups = new Map(), all = [];
+  for (const f of readdirSync(DIR).filter((x) => x.endsWith('.json') && !/^(index|item-stats)/.test(x))) {
+    let m; try { m = JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8')); } catch { continue; }
+    if (m.set !== 19 || !m.players) continue;
+    for (const p of m.players) {
+      if (p.level < 8) continue;
+      const top = p.traits.filter((t) => traitById.has(t.name)).sort((a, b) => b.tier - a.tier || b.units - a.units).slice(0, 2).map((t) => traitById.get(t.name)).sort();
+      if (!top.length) continue;
+      const key = top.join(' + ');
+      const g = groups.get(key) || { n: 0, sum: 0, players: [] }; g.n++; g.sum += p.placement; g.players.push(p); groups.set(key, g); all.push(p);
+    }
+  }
+  const comps = [...groups].filter(([, g]) => g.n >= Number(process.env.MINN || 40)).map(([k, g]) => ({ key: k, n: g.n, avg: g.sum / g.n, players: g.players }));
+  const field = pickN(all, Number(process.env.FIELD || 30)).map((p) => boardSpecs(p, p.level));
+  const K = Number(process.env.PER || 8);
+  const rows = [];
+  for (const c of comps) {
+    let w = 0, fights = 0;
+    for (const p of pickN(c.players, K)) {
+      const mine = boardSpecs(p, p.level);
+      field.forEach((theirs, i) => { const r = simulate(() => [mine(), theirs()], { runs: RUNS, seed: 77 + i }); w += r.winRate * r.runs; fights += r.runs; });
+    }
+    rows.push({ key: c.key, n: c.n, avg: c.avg, win: w / fights });
+  }
+  const rank = (arr, desc) => { const idx = arr.map((v, i) => [v, i]).sort((a, b) => (desc ? b[0] - a[0] : a[0] - b[0])); const r = []; idx.forEach(([, i], k) => { r[i] = k + 1; }); return r; };
+  const a = rank(rows.map((r) => r.win), true), b = rank(rows.map((r) => r.avg), false), N = rows.length;
+  const rho = 1 - (6 * a.reduce((t, v, i) => t + (v - b[i]) ** 2, 0)) / (N * (N * N - 1));
+  console.log(`${N} comps (at least ${process.env.MINN || 40} boards at level 8-9), ${K} boards each vs a field of ${field.length}`);
+  console.log(`rank correlation between simulated win rate and real average placement: ${rho.toFixed(3)}`);
+  let pairOk = 0, pairs = 0; for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { if (rows[i].avg === rows[j].avg) continue; pairs++; if ((rows[i].win > rows[j].win) === (rows[i].avg < rows[j].avg)) pairOk++; }
+  console.log(`comp pairs ordered correctly: ${(100 * pairOk / pairs).toFixed(1)}%`);
+  console.log('comp | boards | real avg place | real rank | sim win | sim rank');
+  rows.map((r, i) => ({ ...r, rr: b[i], sr: a[i] })).sort((x, y) => x.rr - y.rr).forEach((r) => console.log(`${r.key} | ${r.n} | ${r.avg.toFixed(2)} | ${r.rr} | ${(100 * r.win).toFixed(0)}% | ${r.sr}`));
+  process.exit(0);
 }
 
 const files = readdirSync(DIR).filter((f) => f.endsWith('.json') && f !== 'index.json').slice(SKIP, SKIP + MAX);

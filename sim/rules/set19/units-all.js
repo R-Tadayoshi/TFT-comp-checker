@@ -282,12 +282,13 @@ export const unitsAll = {
       u.leeLen = (u.leeLen || 1) + 1;
       const moves = Math.min(u.leeLen, S(u, [2, 2, 99]) + (u.casts - 1));
       u.castUntil = f.time + 0.5 * moves; // every move of the combo takes about half a second, during which he cannot act
+      // Celestial Punch on a marked target: the text says 400% bonus true damage but not 400% of what. GUESS: 100% of the punch (400% made Gu Feng comps far too strong against real results)
       for (let i = 0; i < moves; i++) {
         const c = t && t.alive ? t : f.nearest(u); if (!c) return;
         const move = i % 3;
         if (move === 0) { const d = S(u, [190, 300, 10560]) * ap(f, u) * adr(f, u); raw(f, u, c, d, 'physical'); for (const e of others(f, c, 2, u, c)) raw(f, u, e, d * 0.4, 'physical'); }
         if (move === 1) { const d = S(u, [257, 405, 14256]) * ap(f, u) * adr(f, u); raw(f, u, c, d, 'physical'); f.status(c, 'stun', 1); for (const e of others(f, c, 1, u, c)) raw(f, u, e, d * 0.5, 'physical'); }
-        if (move === 2) { const d = S(u, [475, 750, 26400]) * ap(f, u) * adr(f, u); const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * 4, 'true'); c.leeMark = true; }
+        if (move === 2) { const d = S(u, [475, 750, 26400]) * ap(f, u) * adr(f, u); const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * 1, 'true'); c.leeMark = true; }
       }
     },
   }),

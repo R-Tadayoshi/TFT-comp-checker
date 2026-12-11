@@ -11,17 +11,21 @@ const has = (data, name, trait) => ((data.champions.find((x) => x.name === name)
 const pick = (lvl, list) => list[Math.min(list.length, lvl) - 1];
 
 // Each entry: (f, u, level, ctx) => void, run for every unit of the team when the trait is active.
+const JAZZ_SKIPS = new Set(['8-Bit', 'Beat Master', 'Boy Band', 'Composer', 'Country', 'Disco', 'Emo', 'Freestyle', 'Goth', 'Hype Man', 'Indie', 'Mariachi', 'Melodic Heart', 'One Monster Band', 'Producer', 'Record Mogul', 'Synthwave', 'Tango', 'Windblessed']);
 export const traits = {
   Arcanist(f, u, lvl, { data }) {
     const team = pick(lvl, [0.12, 0.18, 0.30]), own = pick(lvl, [0.25, 0.50, 0.75]);
     f.mod(u, { stat: 'ap', mult: has(data, u.name, 'Arcanist') ? own : team });
   },
   Frontman(f, u, lvl, { data }) {
+    // wiki TFT:Frontman: the team gains 100 Health; Frontmen gain more (15 / 22 / 35% Health), raised to 25 / 40 / 60% after their first cast
     const team = pick(lvl, [0.15, 0.22, 0.35]), own = pick(lvl, [0.25, 0.40, 0.60]);
-    if (!has(data, u.name, 'Frontman')) { f.addMaxHp(u, u.maxHp * team); return; }
-    f.addMaxHp(u, u.maxHp * team);
+    f.addMaxHp(u, 100);
+    if (!has(data, u.name, 'Frontman')) return;
+    const base = u.maxHp;
+    f.addMaxHp(u, base * team);
     let raised = false;
-    f.on(u, 'cast', () => { if (!raised) { raised = true; f.addMaxHp(u, (u.maxHp / (1 + team)) * (own - team)); } });
+    f.on(u, 'cast', () => { if (!raised) { raised = true; f.addMaxHp(u, base * (own - team)); } });
   },
   Juggernaut(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Juggernaut')) return;
@@ -31,16 +35,18 @@ export const traits = {
     f.every(u, 0.1, () => { m.add = lo + (hi - lo) * (1 - u.hp / u.maxHp); });
   },
   Jazz(f, u, lvl, { active }) {
-    const n = [...active.values()].filter((t) => t.unique !== true).length; // GUESS: every active trait counts
+    // wiki TFT:Jazz: every active trait counts except the unique ones below (Jazz itself counts)
+    const n = [...active.keys()].filter((k) => !JAZZ_SKIPS.has(k)).length;
     f.addMaxHp(u, u.maxHp * pick(lvl, [0.015, 0.025, 0.03]) * n);
     f.mod(u, { stat: 'amp', add: pick(lvl, [0.01, 0.015, 0.02]) * n });
   },
   Swiftstriker(f, u, lvl, { data }) {
+    // wiki TFT:Swiftstriker: the team gains 10% Attack Speed; Swiftstrikers gain more every 2 s, up to 5 times
     const per = pick(lvl, [0.05, 0.08, 0.15, 0.22]);
-    f.mod(u, { stat: 'as', add: per }); // GUESS: the team gets one stack
+    f.mod(u, { stat: 'as', add: 0.10 });
     if (!has(data, u.name, 'Swiftstriker')) return;
     let n = 0;
-    f.every(u, 3, () => { if (n < 4) { n++; f.mod(u, { stat: 'as', add: per }); } }); // GUESS: +1 stack every 3 s, up to 4 more
+    f.every(u, 2, () => { if (n < 5) { n++; f.mod(u, { stat: 'as', add: per }); } });
   },
   'R&B'(f, u, lvl) {
     f.mod(u, { stat: 'abilityReduction', add: 0.06 }); // soul link (level 2, Mel + Rell) not simulated
@@ -57,7 +63,7 @@ export const traits = {
 
   // ---- added with the full-roster pass; ◆ (hidden) numbers are GUESSES, see sim/ASSUMPTIONS.md ----
   Bodyguard(f, u, lvl, { data }) {
-    const v = pick(lvl, [22, 55, 105]) * (has(data, u.name, 'Bodyguard') ? 1.5 : 1); // GUESS: Bodyguards get 1.5x
+    const v = has(data, u.name, 'Bodyguard') ? pick(lvl, [22, 55, 105]) : 15; // wiki TFT:Bodyguard: the team gets 15 Armor and Magic Resist, Bodyguards gain more (22 / 55 / 105)
     f.mod(u, { stat: 'armor', add: v }); f.mod(u, { stat: 'mr', add: v });
   },
   Choreographer(f, u, lvl, { data }) {
@@ -87,21 +93,24 @@ export const traits = {
   },
   Hitmaker(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Hitmaker')) return;
-    f.mod(u, { stat: 'ad', add: pick(lvl, [0.2, 0.4]) + ((u.itemCount || 0) >= 2 ? 0.2 : 0) }); // GUESS: Big Shot = +20% more for units with 2+ items
+    // wiki TFT:Hitmaker: Hitmakers gain 12% AD; the Hitmakers with the most items become Big Shots (1 at 2 Hitmakers: +20%, 2 at 4: +40%)
+    f.mod(u, { stat: 'ad', add: 0.12 });
+    const hm = f.units.filter((x) => x.team === u.team && !x.summon && has(data, x.name, 'Hitmaker')).sort((a, b) => (b.itemCount || 0) - (a.itemCount || 0) || a.id - b.id);
+    if (hm.slice(0, pick(lvl, [1, 2])).includes(u)) f.mod(u, { stat: 'ad', add: pick(lvl, [0.20, 0.40]) });
   },
   'K/DA'(f, u, lvl, { data, active }) {
     if (!has(data, u.name, 'K/DA')) return;
     const stars = active.get('K/DA').stars || 0;
     const boost = stars >= 10 ? 1.25 : 1;
-    if (stars >= 3) u.maxMana = Math.round(u.maxMana * (1 - 0.1 * boost));
+    if (stars >= 3) u.maxMana = Math.round(u.maxMana * (1 - 0.08 * boost)); // wiki TFT:K/DA: 8% (the launch snapshot said 10%)
     const pulse = () => {
       if (stars >= 5) f.shield(u, u, u.maxHp * 0.12 * boost, 8);
       if (stars >= 7) f.mod(u, { stat: 'as', add: 0.45 * boost * 0.5, until: f.time + 8 });
-      if (stars >= 13 && u === f.allies(u).find((x) => has(data, x.name, 'K/DA'))) for (const e of f.enemies(u)) f.status(e, 'stun', 1);
+      if (stars >= 13 && u === f.allies(u).find((x) => has(data, x.name, 'K/DA'))) for (const e of f.enemies(u)) f.status(e, 'stun', 0.8);
       if (stars >= 15 && u === f.allies(u).find((x) => has(data, x.name, 'K/DA'))) for (const e of f.enemies(u)) for (let s = 1; s <= 8; s++) f.after(s, () => f.damage(u, e, e.maxHp * 0.1 / 8, 'magic', { noAmp: true }));
     };
     f.on(u, 'combatStart', pulse);
-    f.after(15, pulse, u); // GUESS: second pulse after 15 s
+    f.after(8, pulse, u); // wiki TFT:K/DA: at combat start and after 8 seconds
   },
   Manager(f, u, lvl, { data }) {
     if (!u.spotlight) return; // the ally on the spotlight hex: the one with the most items (GUESS)
@@ -127,7 +136,7 @@ export const traits = {
     let casts = 0, fever = false; // Disco Fever after 6 casts: +125% Attack Speed (Mobalytics)
     f.on(u, 'cast', () => { if (++casts >= 6 && !fever) { fever = true; f.mod(u, { stat: 'as', add: 1.25 }); } });
   },
-  Prodigy(f, u, lvl, { data }) { f.mod(u, { stat: 'manaRegen', add: pick(lvl, [2, 3, 5, 6]) * (has(data, u.name, 'Prodigy') ? 2 : 1) }); }, // GUESS: Prodigies get 2x
+  Prodigy(f, u, lvl, { data }) { f.mod(u, { stat: 'manaRegen', add: pick(lvl, [2, 3, 5, 6]) * (has(data, u.name, 'Prodigy') ? 2 : 1) }); }, // GUESS: hidden numbers. Tested against real comps: giving the team only 1 made Prodigy comps much worse
   'Beat Master'(f, u) { u.beatMaster = true; },
   Renegade(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Renegade')) return;
