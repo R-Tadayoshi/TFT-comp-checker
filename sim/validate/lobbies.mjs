@@ -119,6 +119,7 @@ if (process.env.COMPS) {
   const field = pickN(all, Number(process.env.FIELD || 30)).map((p) => boardSpecs(p, p.level));
   const K = Number(process.env.PER || 8);
   const rows = [];
+  if (process.env.DIAG) { const c = comps.find((x) => x.key === process.env.DIAG); const agg = new Map(); let avgT = 0, nf = 0; for (const p of pickN(c.players, 6)) { const mine = boardSpecs(p, p.level); field.slice(0, 10).forEach((theirs, i) => { const r = simulate(() => [mine(), theirs()], { runs: 4, seed: 77 + i }); avgT += r.avgTime; nf++; for (const u of r.units) if (u.team === 0) { const a = agg.get(u.name) || { n: 0, dealt: 0, taken: 0, casts: 0, surv: 0, atk: 0 }; a.n++; a.dealt += u.dealt; a.taken += u.taken; a.casts += u.casts; a.surv += u.survived; a.atk += u.attacks; agg.set(u.name, a); } }); } console.log('avg fight time', (avgT / nf).toFixed(1)); for (const [k, a] of [...agg].sort((x, y) => y[1].n - x[1].n).slice(0, 14)) console.log(k.padEnd(16), 'n', a.n, 'dealt', Math.round(a.dealt / a.n), 'taken', Math.round(a.taken / a.n), 'casts', (a.casts / a.n).toFixed(1), 'atk', (a.atk / a.n).toFixed(1), 'surv', (a.surv / a.n).toFixed(2)); process.exit(0); }
   for (const c of comps) {
     let w = 0, fights = 0;
     for (const p of pickN(c.players, K)) {

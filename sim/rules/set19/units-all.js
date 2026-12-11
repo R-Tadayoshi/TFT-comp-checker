@@ -648,9 +648,14 @@ export const unitsAll = {
   }),
 
   'Akali (K/DA)': B({
+    // wiki: skateboard 70/105 % AD + 10/15 % AP, leaves paint (10% vulnerable); every 3rd cast ignites painted enemies for 325% of the skateboard damage they took
     cast(f, u, t) {
-      for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) { hit(f, u, e, [80, 120, 5999], 'ADAP', 'physical'); e.painted = true; f.status(e, 'vulnerable', 99, { pct: 0.1 }); }
-      if (u.casts % 3 === 0) for (const e of f.enemies(u).filter((e) => e.painted)) hit(f, u, e, [260, 390, 19497], 'ADAP', 'physical');
+      u.paint = u.paint || new Map();
+      for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) {
+        const d = raw(f, u, e, S(u, [70, 105, 5000]) * adr(f, u) + S(u, [10, 15, 999]) * ap(f, u), 'physical');
+        u.paint.set(e, (u.paint.get(e) || 0) + d); f.status(e, 'vulnerable', 99, { pct: 0.1 });
+      }
+      if (u.casts % 3 === 0) { for (const [e, d] of u.paint) raw(f, u, e, d * 3.25, 'physical'); u.paint.clear(); }
     },
   }),
 
