@@ -55,7 +55,7 @@ export const unitsAll = {
     },
   }),
 
-  Lucian: B({ cast(f, u, t) { for (let i = 0; i < 2; i++) hit(f, u, t, [93, 142, 218], 'ADAP', 'physical'); } }),
+  Lucian: B({ cast(f, u, t) { for (let i = 0; i < 2; i++) hitAA(f, u, t, [90, 135, 205], [8, 12, 18]); } }),
 
   Elise: B({
     cast(f, u) {
@@ -93,7 +93,7 @@ export const unitsAll = {
   }),
 
   // Ring colours averaged: about +5% damage and 5% healing of damage dealt.
-  Qiyana: B({ cast(f, u, t) { let d = hit(f, u, t, [240, 360, 545], 'ADAP', 'physical', { amp: 0.05 }); for (const e of others(f, t, 1, u, t)) d += hit(f, u, e, [120, 180, 273], 'ADAP', 'physical', { amp: 0.05 }); f.heal(u, u, d * 0.05); } }),
+  Qiyana: B({ cast(f, u, t) { let d = hitAA(f, u, t, [210, 315, 475], [30, 45, 70], 'physical', { amp: 0.05 }); for (const e of others(f, t, 1, u, t)) d += hitAA(f, u, e, [105, 158, 238], [15, 22, 35], 'physical', { amp: 0.05 }); f.heal(u, u, d * 0.05); } }),
 
   Samira: B({ cast(f, u, t) { for (let i = 0; i < 10; i++) hitAA(f, u, t, [31, 47, 70], [4, 6, 9]); } }),
 
@@ -124,7 +124,7 @@ export const unitsAll = {
   // Every 3rd attack is a rock (added on top of the attack) and grants 9% AP Attack Speed.
   Gnar: B({ install(f, u) { noCast(f, u); let n = 0; f.on(u, 'hit', (f, u, t) => { if (++n % 3) return; hit(f, u, t, [120, 180, 270], 'AD', 'physical'); f.mod(u, { stat: 'as', add: 0.09 * ap(f, u) }); }); } }),
 
-  Tristana: B({ cast(f, u) { const list = closest(f, u, 3); list.forEach((e, i) => hit(f, u, e, i === list.length - 1 ? [280, 420, 630] : [140, 210, 315], 'ADAP', 'physical')); } }),
+  Tristana: B({ cast(f, u) { const list = closest(f, u, 3); list.forEach((e, i) => hitAA(f, u, e, i === list.length - 1 ? [250, 380, 570] : [125, 190, 285], i === list.length - 1 ? [30, 40, 60] : [15, 20, 30])); } }),
 
   "K'Sante": B({ cast(f, u, t) { shieldSelf(f, u, [550, 650, 800], 4); for (const e of [t, ...others(f, t, 1, u, t)]) if (e) f.status(e, 'stun', 1.25); hit(f, u, t, [150, 225, 360], 'AD', 'physical'); } }),
 
@@ -156,7 +156,7 @@ export const unitsAll = {
 
   Camille: B({
     install(f, u) { f.on(u, 'kill', (f, u) => { const n = f.nearest(u); if (n) hit(f, u, n, [90, 135, 210], 'AD', 'physical'); }); },
-    cast(f, u, t) { hit(f, u, t, [240, 360, 585], 'ADAP', 'physical'); for (const e of others(f, t, 1, u, t).slice(0, 2)) hit(f, u, e, [240, 360, 585], 'ADAP', 'physical'); },
+    cast(f, u, t) { hitAA(f, u, t, [180, 270, 450], [60, 90, 135]); for (const e of others(f, t, 1, u, t).slice(0, 2)) hitAA(f, u, e, [180, 270, 450], [60, 90, 135]); },
   }),
 
   Illaoi: B({ cast(f, u, t) { healSelf(f, u, [275, 325, 525]); hit(f, u, t, [120, 180, 270], 'AP'); for (const e of others(f, t, 1, u, t).slice(0, 1)) hit(f, u, e, [120, 180, 270], 'AP'); } }),
@@ -185,11 +185,11 @@ export const unitsAll = {
       if (!t) return;
       hit(f, u, t, [155, 235, 370], 'AD', 'physical');
       const c = { r: t.r, c: t.c };
-      for (let s = 1; s <= 3; s++) f.after(s, () => split(f, u, near(f, c, 1, u), S(u, [130, 200, 310]) * ap(f, u) * adr(f, u), 'physical'), u);
+      for (let s = 1; s <= 3; s++) f.after(s, () => split(f, u, near(f, c, 1, u), adap(f, u, [125, 190, 300], [15, 25, 35]), 'physical'), u);
     },
   }),
 
-  Viego: B({ cast(f, u, t) { f.after(0.5, () => { for (let i = 0; i < 10; i++) hit(f, u, t, [31, 47, 74], 'ADAP', 'physical'); }, u); } }),
+  Viego: B({ cast(f, u, t) { f.after(0.5, () => { for (let i = 0; i < 10; i++) hitAA(f, u, t, [26, 40, 63], [3, 5, 7]); }, u); } }),
 
   Braum: B({ cast(f, u) { shieldSelf(f, u, [275, 325, 375], 4, 0.1); for (const e of near(f, u, 1, u)) { hit(f, u, e, [120, 180, 300], 'AP'); f.status(e, 'stun', 1.5); } } }),
 
@@ -198,8 +198,8 @@ export const unitsAll = {
     cast(f, u) {
       f.mod(u, { stat: 'as', add: 1.25, until: f.time + 2 / Math.max(0.3, f.stat(u, 'as')) });
       nextAttacks(f, u, 2, (f, u, t) => {
-        for (let i = 0; i < 3; i++) hit(f, u, t, [47, 70, 360], 'ADAP', 'physical');
-        for (const e of others(f, t, 1, u, t).slice(0, 2)) hit(f, u, e, [47, 70, 360], 'ADAP', 'physical');
+        for (let i = 0; i < 3; i++) hitAA(f, u, t, [42, 63, 325], [5, 7, 35]);
+        for (const e of others(f, t, 1, u, t).slice(0, 2)) hitAA(f, u, e, [42, 63, 325], [5, 7, 35]);
       });
     },
   }),
@@ -326,7 +326,7 @@ export const unitsAll = {
     },
   }),
 
-  Zeri: B({ castTime: 1, cast(f, u, t) { for (let i = 0; i < 6; i++) f.after(i * 0.15, () => { const c = t && t.alive ? t : f.nearest(u); hit(f, u, c, [165, 245, 1500], 'ADAP', 'physical', { armorPen: 0.4 }); }, u); } }),
+  Zeri: B({ castTime: 1, cast(f, u, t) { for (let i = 0; i < 6; i++) f.after(i * 0.15, () => { const c = t && t.alive ? t : f.nearest(u); hitAA(f, u, c, [125, 190, 1000], [30, 45, 500], 'physical', { armorPen: 0.35 }); }, u); } }),
 
   // Beat Master: at 50% Health Rell mounts and heals to full over 1.5 s; Rhythm Blaster while unmounted, Metal Pony Club mounted.
   Rell: B({
@@ -519,7 +519,7 @@ export const unitsAll = {
       u.chakrams = 0; let n = 0;
       f.on(u, 'hit', (f, u, t) => {
         if (++n % 4 === 0 && u.chakrams < 15) { u.chakrams++; if (u.chakrams === 15) { f.mod(u, { stat: 'ad', add: S(u, [0.3, 0.3, 5]) }); f.status(u, 'infiniteRange', 999); } }
-        raw(f, u, t, S(u, [7, 10, 200]) * u.chakrams * adr(f, u), 'physical');
+        raw(f, u, t, S(u, [9, 14, 200]) * u.chakrams * adr(f, u), 'physical');
       });
     },
     cast(f, u) {
@@ -653,7 +653,7 @@ export const unitsAll = {
       if (!u.mordeForm) {
         u.mordeForm = true;
         f.mod(u, { stat: 'omni', add: 0.2 }); f.mod(u, { stat: 'range', add: 1 }); f.mod(u, { stat: 'ad', mult: -1 });
-        f.on(u, 'hit', (f, u, x) => { hit(f, u, x, [300, 480, 3000], 'AP'); for (const e of others(f, x, 2, u, x)) hit(f, u, e, [70, 105, 1500], 'AP'); });
+        f.on(u, 'hit', (f, u, x) => { hit(f, u, x, [315, 500, 3000], 'AP'); for (const e of others(f, x, 2, u, x)) hit(f, u, e, [70, 105, 1500], 'AP'); });
       }
     },
   }),
