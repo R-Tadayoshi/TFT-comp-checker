@@ -97,3 +97,5 @@ and replace the scripts and trait rules as numbers become known. Tests: `node te
 Placement test (validator only, real positions are not in the lobby data), 150 lobbies, rank correlation / pairs right: range rows 0.773 / 81.9%, random columns 0.763 / 81.2%, middle-out 0.755 / 80.9%, tank-centred 0.753 / 80.5%. Comp-level: range 0.596, middle-out 0.593, random 0.575. Range rows (range 1 front, 2 second, 3 third, 4+ back) is the default.
 
 AD scaling fix (wiki, Dec 12): "X% AD" now means X% of the unit's total attack damage (AD/100). It was X times AD divided by base AD, which overstated AD abilities by 100/base AD (1.2-3x). "X% AD + Y% AP" is now a sum, not a product (helpers adap/hitAA). Test: 150 lobbies 0.773 -> 0.790 rank correlation, pairs 81.9% -> 82.9%; comp-level 0.596 -> 0.624. The old behaviour is kept behind ADMODE=base. Units set to exact wiki numbers: Senna, Xayah, Jinx, Kai'Sa, Varus, Miss Fortune, Lee Sin, Syndra, Wukong heal, Yasuo slam, Annie.
+
+Wiki numbers applied Dec 12 (second batch): Garen, Samira, Ezreal, Jhin, Kayn, Yunara, Yone, Gwen, Seraphine (Rising Star = ally 3-star, Superstar = 3 allies 3-star: GUESS), Lillia heal.

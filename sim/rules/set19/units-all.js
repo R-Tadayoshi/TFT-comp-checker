@@ -74,12 +74,12 @@ export const unitsAll = {
 
   Taric: B({ cast(f, u) { shieldSelf(f, u, [275, 350, 500], 4); const a = f.allies(u, false).filter((x) => x.hp < x.maxHp && f.dist(u, x) <= 2).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]; if (a) f.shield(u, a, S(u, [275, 350, 500]) * ap(f, u), 4); } }),
 
-  Yunara: B({ cast(f, u) { if (u.orbs) return; u.orbs = true; f.on(u, 'hit', (f, u, t) => hit(f, u, t, [16, 25, 37], 'ADAP', 'physical')); } }),
+  Yunara: B({ cast(f, u) { if (u.orbs) return; u.orbs = true; f.on(u, 'hit', (f, u, t) => hitAA(f, u, t, [13, 20, 30], [3, 5, 7])); } }),
 
   // Simplified: the 3 arrows are added to each of the next 6 attacks instead of replacing them.
   Ashe: B({ cast(f, u) { f.mod(u, { stat: 'as', add: 0.5 * ap(f, u), until: f.time + 6 / Math.max(0.3, f.stat(u, 'as')) }); nextAttacks(f, u, 6, (f, u, t) => { for (let i = 0; i < 3; i++) hit(f, u, t, [35, 53, 80], 'AD', 'physical'); }); } }),
 
-  Ezreal: B({ cast(f, u, t) { hit(f, u, t, [240, 360, 545], 'ADAP', 'physical'); for (const e of others(f, t, 1, u, t)) hit(f, u, e, [79.2, 119, 180], 'ADAP', 'physical'); } }),
+  Ezreal: B({ cast(f, u, t) { hitAA(f, u, t, [190, 285, 440], [30, 45, 70]); for (const e of others(f, t, 1, u, t)) hitAA(f, u, e, [63, 94, 145], [10, 15, 23]); } }),
 
   Gragas: B({
     cast(f, u) {
@@ -95,7 +95,7 @@ export const unitsAll = {
   // Ring colours averaged: about +5% damage and 5% healing of damage dealt.
   Qiyana: B({ cast(f, u, t) { let d = hit(f, u, t, [240, 360, 545], 'ADAP', 'physical', { amp: 0.05 }); for (const e of others(f, t, 1, u, t)) d += hit(f, u, e, [120, 180, 273], 'ADAP', 'physical', { amp: 0.05 }); f.heal(u, u, d * 0.05); } }),
 
-  Samira: B({ cast(f, u, t) { for (let i = 0; i < 10; i++) hit(f, u, t, [42, 63, 95], 'ADAP', 'physical'); } }),
+  Samira: B({ cast(f, u, t) { for (let i = 0; i < 10; i++) hitAA(f, u, t, [31, 47, 70], [4, 6, 9]); } }),
 
   'Renata Glasc': B({
     cast(f, u, t) {
@@ -161,7 +161,7 @@ export const unitsAll = {
 
   Illaoi: B({ cast(f, u, t) { healSelf(f, u, [275, 325, 525]); hit(f, u, t, [120, 180, 270], 'AP'); for (const e of others(f, t, 1, u, t).slice(0, 1)) hit(f, u, e, [120, 180, 270], 'AP'); } }),
 
-  Lillia: B({ cast(f, u, t) { healSelf(f, u, [280, 350, 550]); for (const e of near(f, t || u, 1, u)) { hit(f, u, e, [120, 180, 270], 'AP'); f.status(e, 'weaken', 5, { pct: 0.1 }); } } }),
+  Lillia: B({ cast(f, u, t) { healSelf(f, u, [305, 375, 575]); for (const e of near(f, t || u, 1, u)) { hit(f, u, e, [120, 180, 270], 'AP'); f.status(e, 'weaken', 5, { pct: 0.1 }); } } }),
 
   Varus: B({ cast(f, u, t) { hitAA(f, u, t, [245, 370, 590], [30, 45, 70]); for (const e of others(f, t, 1, u, t)) { hitAA(f, u, e, [122, 185, 295], [15, 22, 35]); f.status(e, 'slow', 4, { pct: 0.2 }); } if (t) f.status(t, 'slow', 4, { pct: 0.2 }); } }),
 
@@ -272,12 +272,12 @@ export const unitsAll = {
 
   Yone: B({
     castTime: 1.5,
-    install(f, u) { f.on(u, 'hit', (f, u, t) => raw(f, u, t, S(u, [55, 82, 123]) * Math.max(adr(f, u), ap(f, u)), 'physical')); },
+    install(f, u) { f.on(u, 'hit', (f, u, t) => raw(f, u, t, f.stat(u, 'ad'), 'physical')); },
     cast(f, u, t) {
       const sc = () => Math.max(adr(f, u), ap(f, u));
       const list = [t, ...others(f, t, 1, u, t).slice(0, 2)].filter(Boolean);
-      for (let i = 0; i < S(u, [10, 10, 30]); i++) raw(f, u, list[i % list.length], S(u, [38, 57, 350]) * sc(), 'physical');
-      raw(f, u, t, S(u, [185, 280, 1500]) * sc(), 'physical');
+      for (let i = 0; i < S(u, [10, 10, 30]); i++) raw(f, u, list[i % list.length], S(u, [42, 63, 350]) * sc(), 'physical');
+      raw(f, u, t, S(u, [235, 350, 1500]) * sc(), 'physical');
     },
   }),
 
@@ -354,8 +354,8 @@ export const unitsAll = {
       noCast(f, u);
       let n = 0;
       f.on(u, 'hit', (f, u, t) => {
-        hit(f, u, t, [27, 41, 124], 'AD', 'physical');
-        if (++n % 4 === 0) hit(f, u, t, [94, 141, 848], 'ADAP', 'physical');
+        hit(f, u, t, [25, 38, 124], 'AD', 'physical');
+        if (++n % 4 === 0) hitAA(f, u, t, [80, 120, 744], [14, 21, 104]);
       });
     },
   }),
@@ -388,7 +388,7 @@ export const unitsAll = {
 
   Rakan: B({ cast(f, u, t) { if (!t) return; const list = near(f, t, 1, u); for (let i = 0; i < S(u, [8, 8, 32]); i++) hit(f, u, list[i % list.length], [115, 190, 2400], 'AP'); for (const e of near(f, u, 2, u)) f.status(e, 'stun', 0.5); } }),
 
-  Garen: B({ cast(f, u, t) { healSelf(f, u, [300, 350, 2400], 'AP', 0.12); for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) { hit(f, u, e, [70, 105, 2800], 'AD', 'physical'); f.status(e, 'weaken', 4, { pct: 0.1 }); } } }),
+  Garen: B({ cast(f, u, t) { healSelf(f, u, [350, 400, 2400], 'AP', 0.10); for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) { hit(f, u, e, [70, 105, 2800], 'AD', 'physical'); f.status(e, 'weaken', 4, { pct: 0.1 }); } } }),
 
   Xayah: B({ cast(f, u, t) { for (let i = 0; i < 30; i++) { const c = t && t.alive ? t : f.nearest(u); if (!c) return; hitAA(f, u, c, [23, 35, 150], [3, 5, 16]); f.mod(c, { stat: 'armor', add: -1 }); } } }),
 
@@ -415,7 +415,7 @@ export const unitsAll = {
         const c = t && t.alive ? t : f.nearest(u); if (!c) return;
         const row = f.enemies(u).filter((e) => e.r === c.r);
         for (const e of row) hit(f, u, e, [90, 135, 4000], 'AP');
-        split(f, u, row, S(u, [830, 1300, 8000]) * ap(f, u));
+        split(f, u, row, S(u, [870, 1375, 8000]) * ap(f, u));
         if (row.length <= 1) f.gainMana(u, S(u, [50, 50, 200]));
       }, u);
     },
@@ -546,7 +546,7 @@ export const unitsAll = {
 
   Katarina: B({ cast(f, u, t) { for (const e of near(f, u, 1, u)) hit(f, u, e, [120, 180, 285], 'AP'); hit(f, u, t, [240, 360, 610], 'AP'); } }),
 
-  Kayn: B({ cast(f, u, t) { for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 1)]) hit(f, u, e, [120, 185, 285], 'ADAP', 'physical'); } }),
+  Kayn: B({ cast(f, u, t) { for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 1)]) hitAA(f, u, e, [105, 160, 240], [15, 25, 45]); } }),
 
   Lux: B({ cast(f, u, t) { hit(f, u, t, [300, 450, 675], 'AP'); const o = others(f, t || u, 2, u, t)[0]; hit(f, u, o, [160, 240, 360], 'AP'); for (const e of [t, o]) if (e && !e.alive) f.gainMana(u, 8); } }),
 
@@ -561,7 +561,15 @@ export const unitsAll = {
     },
   }),
 
-  Seraphine: B({ castTime: 1, cast(f, u, t) { for (let i = 1; i <= 5; i++) f.after(i * 0.5, () => { const c = t && t.alive ? t : f.nearest(u); hit(f, u, c, [110, 165, 248], 'AP'); /* 550/825/1240 over 2.5 s */ }, u); } }),
+  Seraphine: B({ castTime: 1, cast(f, u, t) {
+    // wiki: 550/825/1160 over 2.5 s. Rising Star (after the player 3-stars a champion): 6 bonus notes of 20/30/45. Superstar: a high note at every enemy, 45/68/100.
+    // GUESS: Rising Star when an ally is 3-star, Superstar when 3 allies are (the text only says "after 3-starring N champions").
+    const threes = f.allies(u, true).filter((x) => x.star >= 3 && !x.summon).length;
+    const per = S(u, [550, 825, 1160]) / 5;
+    for (let i = 1; i <= 5; i++) f.after(i * 0.5, () => { const c = t && t.alive ? t : f.nearest(u); hit(f, u, c, [per, per, per], 'AP'); }, u);
+    if (threes >= 1) for (let i = 0; i < 6; i++) { const c = near(f, u, 4, u)[i % 3]; hit(f, u, c, [20, 30, 45], 'AP'); }
+    if (threes >= 3) for (const e of f.enemies(u)) hit(f, u, e, [45, 68, 100], 'AP');
+  } }),
 
   Amumu: B({ cast(f, u) { healSelf(f, u, [450, 575, 725]); for (const e of closest(f, u, 4)) { hit(f, u, e, [100, 150, 240], 'AP'); f.status(e, 'stun', S(u, [1.25, 1.5, 1.75])); } } }),
 
