@@ -6,8 +6,11 @@
 
 const S = (u, v) => (Array.isArray(v) ? v[Math.min(2, u.star - 1)] * (u.star >= 4 ? 1.75 : 1) : v); // 4-star: about 1.75x the 3-star numbers (Neeko 155 -> 275, Lillia 270 -> 460 on the wiki)
 const ap = (f, u) => f.stat(u, 'ap') / 100;
-const adr = (f, u) => (u.base.ad > 0 ? f.stat(u, 'ad') / u.base.ad : 1);
-const scale = (f, u, k) => (k === 'AP' ? ap(f, u) : k === 'AD' ? adr(f, u) : k === 'ADAP' ? ap(f, u) * adr(f, u) : 1);
+const adr = (f, u) => (process.env.ADMODE === 'base' ? (u.base.ad > 0 ? f.stat(u, 'ad') / u.base.ad : 1) : f.stat(u, 'ad') / 100);
+const scale = (f, u, k) => (k === 'AP' ? ap(f, u) : k === 'AD' ? adr(f, u) : k === 'ADAP' ? (process.env.ADMODE === 'base' ? ap(f, u) * adr(f, u) : 0.88 * adr(f, u) + 0.12 * ap(f, u)) : 1);
+// Exact "X% AD + Y% AP" damage: the two parts add up (wiki texts).
+const adap = (f, u, adVals, apVals) => S(u, adVals) * adr(f, u) + S(u, apVals) * ap(f, u);
+const hitAA = (f, u, t, adVals, apVals, type = 'physical', opts = {}) => (t && t.alive ? f.damage(u, t, adap(f, u, adVals, apVals), type, { ability: true, ...opts }) : 0);
 const hit = (f, u, t, vals, k, type = 'magic', opts = {}) => (t && t.alive ? f.damage(u, t, S(u, vals) * scale(f, u, k), type, { ability: true, ...opts }) : 0);
 const raw = (f, u, t, amount, type = 'magic', opts = {}) => (t && t.alive ? f.damage(u, t, amount, type, { ability: true, ...opts }) : 0);
 const near = (f, center, r, u) => f.within(center, r, f.enemies(u));
@@ -126,7 +129,7 @@ export const unitsAll = {
   "K'Sante": B({ cast(f, u, t) { shieldSelf(f, u, [550, 650, 800], 4); for (const e of [t, ...others(f, t, 1, u, t)]) if (e) f.status(e, 'stun', 1.25); hit(f, u, t, [150, 225, 360], 'AD', 'physical'); } }),
 
   "Kai'Sa": B({
-    install(f, u) { let n = 0; f.on(u, 'hit', (f, u, t) => { if (++n % 3) return; for (let i = 0; i < 3; i++) hit(f, u, t, [39, 59, 95], 'ADAP', 'physical'); }); },
+    install(f, u) { let n = 0; f.on(u, 'hit', (f, u, t) => { if (++n % 3) return; for (let i = 0; i < 3; i++) hitAA(f, u, t, [35, 53, 85], [6, 9, 15]); }); },
     cast(f, u) { f.mod(u, { stat: 'as', add: 0.15 }); },
   }),
 
@@ -146,8 +149,8 @@ export const unitsAll = {
   Senna: B({
     cast(f, u, t) {
       if (!t) return;
-      if (t.sennaMark) { t.sennaMark = false; hit(f, u, t, [300, 450, 720], 'ADAP', 'physical'); f.mod(u, { stat: 'amp', add: 0.08 }); }
-      else { t.sennaMark = true; hit(f, u, t, [200, 300, 480], 'ADAP', 'physical'); }
+      if (t.sennaMark) { t.sennaMark = false; hitAA(f, u, t, [175 * 1.5, 265 * 1.5, 450 * 1.5], [25 * 1.5, 35 * 1.5, 60 * 1.5]); f.mod(u, { stat: 'amp', add: 0.08 }); }
+      else { t.sennaMark = true; hitAA(f, u, t, [175, 265, 450], [25, 35, 60]); }
     },
   }),
 
@@ -160,7 +163,7 @@ export const unitsAll = {
 
   Lillia: B({ cast(f, u, t) { healSelf(f, u, [280, 350, 550]); for (const e of near(f, t || u, 1, u)) { hit(f, u, e, [120, 180, 270], 'AP'); f.status(e, 'weaken', 5, { pct: 0.1 }); } } }),
 
-  Varus: B({ cast(f, u, t) { hit(f, u, t, [275, 415, 660], 'ADAP', 'physical'); for (const e of others(f, t, 1, u, t)) { hit(f, u, e, [138, 208, 330], 'ADAP', 'physical'); f.status(e, 'slow', 4, { pct: 0.2 }); } if (t) f.status(t, 'slow', 4, { pct: 0.2 }); } }),
+  Varus: B({ cast(f, u, t) { hitAA(f, u, t, [245, 370, 590], [30, 45, 70]); for (const e of others(f, t, 1, u, t)) { hitAA(f, u, e, [122, 185, 295], [15, 22, 35]); f.status(e, 'slow', 4, { pct: 0.2 }); } if (t) f.status(t, 'slow', 4, { pct: 0.2 }); } }),
 
   Neeko: B({ cast(f, u, t) { for (let i = 0; i < 3; i++) { const k = hit(f, u, t, [70, 105, 155], 'AP'); if (t && !t.alive && k) f.mod(u, { stat: 'ap', add: 1 }); } } }),
 
@@ -255,7 +258,7 @@ export const unitsAll = {
 
   Wukong: B({
     cast(f, u) {
-      healSelf(f, u, [375, 450, 2000], 'AP', 0.08);
+      healSelf(f, u, [400, 500, 2000], 'AP', 0.08);
       const hitList = near(f, u, 2, u);
       for (const e of hitList) {
         hit(f, u, e, [30, 45, 2500], 'AD', 'physical');
@@ -288,9 +291,9 @@ export const unitsAll = {
       for (let i = 0; i < moves; i++) {
         const c = t && t.alive ? t : f.nearest(u); if (!c) return;
         const move = i % 3;
-        if (move === 0) { const d = S(u, [190, 300, 10560]) * ap(f, u) * adr(f, u); raw(f, u, c, d, 'physical'); for (const e of others(f, c, 2, u, c)) raw(f, u, e, d * 0.4, 'physical'); }
-        if (move === 1) { const d = S(u, [257, 405, 14256]) * ap(f, u) * adr(f, u); raw(f, u, c, d, 'physical'); f.status(c, 'stun', 1); for (const e of others(f, c, 1, u, c)) raw(f, u, e, d * 0.5, 'physical'); }
-        if (move === 2) { const d = S(u, [475, 750, 26400]) * ap(f, u) * adr(f, u); const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * 1, 'true'); c.leeMark = true; }
+        if (move === 0) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]); raw(f, u, c, d, 'physical'); for (const e of others(f, c, 2, u, c)) raw(f, u, e, d * 0.4, 'physical'); }
+        if (move === 1) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 1.35; raw(f, u, c, d, 'physical'); f.status(c, 'stun', 1); for (const e of others(f, c, 1, u, c)) raw(f, u, e, d * 0.5, 'physical'); }
+        if (move === 2) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 2.25; const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * 1, 'true'); c.leeMark = true; }
       }
     },
   }),
@@ -299,11 +302,11 @@ export const unitsAll = {
     cast(f, u, t) {
       if (!t) return;
       const list = near(f, t, 2, u);
-      for (let i = 0; i < 12; i++) { const e = list[i % list.length]; if (e && e.alive) raw(f, u, e, S(u, [165, 250, 2245]) * ap(f, u) * adr(f, u) * Math.max(0.2, 1 - 0.3 * i), 'physical'); }
+      for (let i = 0; i < 12; i++) { const e = list[i % list.length]; if (e && e.alive) raw(f, u, e, adap(f, u, [150, 225, 1337], [15, 25, 908]) * Math.max(0.2, 1 - 0.3 * i), 'physical'); }
     },
   }),
 
-  Syndra: B({ cast(f, u, t) { hit(f, u, t, [330, 495, 790], 'AP'); const b = others(f, t || u, 2, u, t)[0]; hit(f, u, b, [110, 165, 265], 'AP'); } }),
+  Syndra: B({ cast(f, u, t) { hit(f, u, t, [350, 525, 850], 'AP'); const b = others(f, t || u, 2, u, t)[0]; hit(f, u, b, [110, 165, 265], 'AP'); } }),
 
   Pyke: B({
     cast(f, u, t) {
@@ -387,7 +390,7 @@ export const unitsAll = {
 
   Garen: B({ cast(f, u, t) { healSelf(f, u, [300, 350, 2400], 'AP', 0.12); for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) { hit(f, u, e, [70, 105, 2800], 'AD', 'physical'); f.status(e, 'weaken', 4, { pct: 0.1 }); } } }),
 
-  Xayah: B({ cast(f, u, t) { for (let i = 0; i < S(u, [30, 30, 60]); i++) { const c = t && t.alive ? t : f.nearest(u); if (!c) return; hit(f, u, c, [25, 38, 166], 'ADAP', 'physical'); f.mod(c, { stat: 'armor', add: -1 }); } } }),
+  Xayah: B({ cast(f, u, t) { for (let i = 0; i < 30; i++) { const c = t && t.alive ? t : f.nearest(u); if (!c) return; hitAA(f, u, c, [23, 35, 150], [3, 5, 16]); f.mod(c, { stat: 'armor', add: -1 }); } } }),
 
   'Dr. Mundo': B({
     install(f, u) {
@@ -403,7 +406,7 @@ export const unitsAll = {
     },
   }),
 
-  Annie: B({ cast(f, u, t) { shieldSelf(f, u, [350, 400, 550], 4); for (const e of near(f, t || u, 1, u)) { hit(f, u, e, [80, 120, 180], 'AP'); f.status(e, 'burn', 4, { pct: 0.01, source: u }); f.status(e, 'wound', 4, { pct: 0.33 }); } } }),
+  Annie: B({ cast(f, u, t) { shieldSelf(f, u, [325, 375, 525], 4); for (const e of near(f, t || u, 1, u)) { hit(f, u, e, [325, 375, 525], 'AP'); f.status(e, 'burn', 4, { pct: 0.01, source: u }); f.status(e, 'wound', 4, { pct: 0.33 }); } } }),
 
   Gwen: B({
     install(f, u) { f.on(u, 'hit', (f, u, t) => { hit(f, u, t, [60, 90, 1000], 'AP'); for (const e of others(f, t, 1, u, t).slice(0, 2)) hit(f, u, e, [22, 35, 500], 'AP'); }); },
@@ -428,10 +431,10 @@ export const unitsAll = {
 
   Yasuo: B({
     cast(f, u, t) {
-      for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 1)]) hit(f, u, e, [180, 270, 1400], 'AD', 'physical');
+      for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 1)]) hit(f, u, e, [180, 270, 1400], 'AD', 'physical'); // line of enemies
       if (u.casts % 3 === 0 && t && t.alive) {
         f.status(t, 'stun', 1); hit(f, u, t, [400, 600, 2500], 'AD', 'physical');
-        for (const e of near(f, t, S(u, [1, 1, 2]), u)) hit(f, u, e, [210, 315, 2200], 'ADAP', 'physical');
+        for (const e of near(f, t, 1, u)) hitAA(f, u, e, [180, 270, 2000], [30, 45, 200]);
       }
     },
   }),
@@ -465,7 +468,7 @@ export const unitsAll = {
       const bonusAs = f.stat(u, 'as') / u.base.as - 1;
       const n = 16 + Math.floor(Math.max(0, bonusAs) / 0.35);
       const list = t ? near(f, t, 2, u) : closest(f, u, 3);
-      for (let i = 0; i < n; i++) hit(f, u, list[i % list.length], [49, 74, 380], 'ADAP', 'physical');
+      for (let i = 0; i < n; i++) hitAA(f, u, list[i % list.length], [43, 65, 350], [6, 9, 30]);
     },
   }),
 
