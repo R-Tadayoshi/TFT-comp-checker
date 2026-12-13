@@ -56,7 +56,7 @@ export const units = {
   Yorick: {
     tier: 'A',
     cast(f, u) {
-      f.heal(u, u, byStar(u, [440, 525, 2000]) * apScale(f, u) + u.maxHp * 0.08);
+      f.heal(u, u, byStar(u, [475, 565, 2000]) * apScale(f, u) + u.maxHp * 0.08);
       const center = { r: u.r, c: u.c };
       const SECONDS = 4; // GUESS: the solo lasts 4 s
       for (let s = 1; s <= SECONDS; s++) {
@@ -94,7 +94,7 @@ export const units = {
   Galio: {
     tier: 'A',
     cast(f, u) {
-      f.shield(u, u, byStar(u, [325, 400, 550]) * apScale(f, u) + u.maxHp * 0.1, 4);
+      f.shield(u, u, byStar(u, [300, 350, 550]) * apScale(f, u) + u.maxHp * 0.1, 4);
       const list = f.enemies(u);
       if (!list.length) return;
       const top = list.reduce((a, b) => (b.dealt.physical + b.dealt.magic + b.dealt.true > a.dealt.physical + a.dealt.magic + a.dealt.true ? b : a));
@@ -113,7 +113,7 @@ export const units = {
       // Enemies roughly on the line from Bard through the target (and 2 hexes beyond).
       const line = f.enemies(u).filter((e) => f.dist(u, e) + f.dist(e, tgt) <= d + 1 || (f.dist(tgt, e) <= 2 && f.dist(u, e) > d))
         .sort((a, b) => f.dist(u, a) - f.dist(u, b));
-      line.forEach((e, i) => f.damage(u, e, byStar(u, [245, 365, 590]) * apScale(f, u) * Math.max(0.3, 1 - 0.3 * i), 'magic', { ability: true }));
+      line.forEach((e, i) => f.damage(u, e, byStar(u, [265, 400, 690]) * apScale(f, u) * Math.max(0.25, 1 - 0.3 * i), 'magic', { ability: true }));
     },
   },
 

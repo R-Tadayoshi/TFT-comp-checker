@@ -223,9 +223,9 @@ export const unitsAll = {
   'Akali (True Damage)': B({
     castTime: 1,
     cast(f, u, t) {
-      f.mod(u, { stat: 'dur', add: 0.25, until: f.time + 1 });
-      hit(f, u, t, [520, 780, 9999], 'AP', 'magic', { amp: t && /Tank/.test(t.role) ? 0.5 : 0 });
-      f.after(1, () => { const c = t && t.alive ? t : f.nearest(u); if (c) split(f, u, near(f, c, 2, u), S(u, [620, 930, 9999]) * ap(f, u)); }, u);
+      f.mod(u, { stat: 'dur', add: 0.3, until: f.time + 1 });
+      hit(f, u, t, [550, 835, 9999], 'AP', 'magic', { amp: t && /Tank/.test(t.role) ? 0.5 : 0 });
+      f.after(1, () => { const c = t && t.alive ? t : f.nearest(u); if (c) split(f, u, near(f, c, 2, u), S(u, [560, 875, 9999]) * ap(f, u)); }, u);
     },
   }),
 
@@ -247,7 +247,7 @@ export const unitsAll = {
     install(f, u) {
       f.onHealthBelow(u, u.star >= 3 ? 0.95 : 0.7, () => {
         u.dragon = true;
-        f.addMaxHp(u, S(u, [250, 450, 3000]));
+        f.addMaxHp(u, 250); // wiki: flat 250
         f.mod(u, { stat: 'as', add: S(u, [1.5, 1.5, 2.5]) });
         let n = 0;
         f.on(u, 'hit', (f, u, t) => { if (++n % 3) return; for (const e of near(f, t, 1, u)) hit(f, u, e, [100, 150, 3000], 'AP'); });
@@ -372,7 +372,7 @@ export const unitsAll = {
   Vayne: B({
     install(f, u) {
       let ready = 0;
-      const tumble = () => { if (f.time < ready) return; ready = f.time + 4; f.mod(u, { stat: 'dur', add: 0.25 * ap(f, u), until: f.time + 2 }); };
+      const tumble = () => { if (f.time < ready) return; ready = f.time + 4; f.mod(u, { stat: 'dur', add: 0.4 * ap(f, u), until: f.time + 2 }); };
       f.on(u, 'damaged', (f, u, src, info) => { if (info.attack) tumble(); });
       f.on(u, 'cast', tumble);
     },
@@ -382,7 +382,7 @@ export const unitsAll = {
   'Twisted Fate': B({
     cast(f, u) {
       f.mod(u, { stat: 'as', add: 1, until: f.time + 5 / Math.max(0.3, f.stat(u, 'as')) });
-      nextAttacks(f, u, 5, (f, u, t) => { hit(f, u, t, [100, 150, 2000], 'AP'); for (const e of others(f, t, 2, u, t).slice(0, 2)) hit(f, u, e, [30, 45, 1000], 'AP'); });
+      nextAttacks(f, u, 5, (f, u, t) => { hit(f, u, t, [110, 165, 2000], 'AP'); for (const e of others(f, t, 2, u, t).slice(0, 2)) hit(f, u, e, [30, 45, 1000], 'AP'); });
     },
   }),
 
@@ -442,7 +442,7 @@ export const unitsAll = {
   Janna: B({
     cast(f, u) {
       for (const e of closest(f, u, 3)) hit(f, u, e, [155, 250, 9999], 'AP');
-      if (u.casts === S(u, [4, 4, 1])) { const per = S(u, [1800, 2700, 9000]) * ap(f, u) / 45; f.every(u, 1, () => { for (const e of f.enemies(u)) raw(f, u, e, per); }); }
+      if (u.casts === S(u, [4, 4, 1])) { const per = S(u, [1950, 3000, 9000]) * ap(f, u) / 45; f.every(u, 1, () => { for (const e of f.enemies(u)) raw(f, u, e, per); }); }
     },
   }),
 
@@ -482,8 +482,8 @@ export const unitsAll = {
         const t = u.target || f.nearest(u); if (!t) return;
         u.casts++;
         f.shield(u, u, S(u, [250, 375, 40000]) * ap(f, u), S(u, [3, 3, 10]));
-        for (const e of near(f, u, 2, u)) hit(f, u, e, [100, 150, 4000], 'AD', 'physical');
-        for (let i = 0; i < 4; i++) raw(f, u, t, (S(u, [215, 325, 2600]) + S(u, [12, 18, 350]) * u.beats) * adr(f, u), 'physical');
+        for (const e of near(f, u, 2, u)) hit(f, u, e, [225, 350, 4000], 'AD', 'physical');
+        for (let i = 0; i < 4; i++) raw(f, u, t, (S(u, [200, 300, 2600]) + S(u, [10, 15, 350]) * u.beats) * adr(f, u), 'physical');
         u.beats = 0;
       });
     },
@@ -491,7 +491,7 @@ export const unitsAll = {
 
   Briar: B({
     cast(f, u) {
-      healSelf(f, u, [100, 150, 200]);
+      healSelf(f, u, [80, 120, 160]);
       const t = farthest(f, u, 3) || f.nearest(u); if (!t) return;
       u.target = t;
       for (const e of near(f, t, 1, u)) hit(f, u, e, [95, 145, 230], 'AD', 'physical');
@@ -509,7 +509,7 @@ export const unitsAll = {
         hit(f, u, t, [360, 540, 3000], 'AP');
         if (t) f.after(0.5, () => { for (let i = 0; i < 3; i++) for (const e of near(f, t, 1, u)) hit(f, u, e, [80, 120, 500], 'AP'); }, u);
       } else {
-        for (let i = 0; i < S(u, [4, 4, 99]); i++) { const c = u.target && u.target.alive ? u.target : f.nearest(u); if (!c) return; raw(f, u, c, S(u, [125, 185, 2000]) * ap(f, u) * (1 + S(u, [0.4, 0.4, 0.75]) * i)); }
+        for (let i = 0; i < S(u, [4, 4, 99]); i++) { const c = u.target && u.target.alive ? u.target : f.nearest(u); if (!c) return; raw(f, u, c, S(u, [140, 210, 2000]) * ap(f, u) * (1 + S(u, [0.4, 0.4, 0.75]) * i)); }
       }
     },
   }),
@@ -571,7 +571,7 @@ export const unitsAll = {
     if (threes >= 3) for (const e of f.enemies(u)) hit(f, u, e, [45, 68, 100], 'AP');
   } }),
 
-  Amumu: B({ cast(f, u) { healSelf(f, u, [450, 575, 725]); for (const e of closest(f, u, 4)) { hit(f, u, e, [100, 150, 240], 'AP'); f.status(e, 'stun', S(u, [1.25, 1.5, 1.75])); } } }),
+  Amumu: B({ cast(f, u) { healSelf(f, u, [450, 575, 725]); for (const e of closest(f, u, 4)) { hit(f, u, e, [100, 150, 240], 'AP'); f.status(e, 'stun', 1.25); } } }),
 
   Ekko: B({
     install(f, u) { u.rewind = 0; f.on(u, 'damaged', (f, u, src, info) => { u.rewind += info.amount * 0.3; }); f.every(u, 1, () => { u.rewind *= 0.75; }); },
@@ -588,7 +588,7 @@ export const unitsAll = {
     cast(f, u, t) {
       f.heal(u, u, S(u, [285, 320, 2000]) * ap(f, u) * (1 + (1 - u.hp / u.maxHp)));
       if (!t) return;
-      for (const e of near(f, t, 1, u)) { f.status(e, 'stun', S(u, [1.5, 1.75, 8])); hit(f, u, e, [100, 150, 2500], 'AP'); }
+      for (const e of near(f, t, 3, u)) { f.status(e, 'stun', 1.5); hit(f, u, e, [100, 150, 2500], 'AP'); } // wiki: within 3 hexes, 1.5 s
     },
   }),
 
@@ -596,7 +596,7 @@ export const unitsAll = {
 
   Locke: B({
     install(f, u) {
-      f.on(u, 'hit', (f, u, t) => hit(f, u, t, [45, 68, 500], 'AP'));
+      f.on(u, 'hit', (f, u, t) => hit(f, u, t, [50, 75, 500], 'AP'));
       f.on(u, 'ampVs', (f, u, t) => 0.15 * ((t.lockeMarks || 0)));
     },
     cast(f, u) {
@@ -622,7 +622,7 @@ export const unitsAll = {
       for (const e of all) f.status(e, 'stun', 1);
       split(f, u, all, S(u, [550, 825, 2475]) * adr(f, u), 'physical');
       split(f, u, all, S(u, [650, 1000, 3000]) * ap(f, u));
-      for (let i = 0; i < 32; i++) { const e = all[i % all.length]; if (e) hit(f, u, e, [33, 50, 250], 'AD', 'physical'); }
+      for (let i = 0; i < 32; i++) { const e = all[i % all.length]; if (e) hit(f, u, e, [35, 55, 250], 'AD', 'physical'); }
     },
   }),
 
