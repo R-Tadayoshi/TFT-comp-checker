@@ -159,7 +159,7 @@ export const unitsAll = {
     cast(f, u, t) { hitAA(f, u, t, [180, 270, 450], [60, 90, 135]); for (const e of others(f, t, 1, u, t).slice(0, 2)) hitAA(f, u, e, [180, 270, 450], [60, 90, 135]); },
   }),
 
-  Illaoi: B({ cast(f, u, t) { healSelf(f, u, [275, 325, 525]); hit(f, u, t, [120, 180, 270], 'AP'); for (const e of others(f, t, 1, u, t).slice(0, 1)) hit(f, u, e, [120, 180, 270], 'AP'); } }),
+  Illaoi: B({ cast(f, u, t) { healSelf(f, u, [300, 350, 550]); hit(f, u, t, [120, 180, 270], 'AP'); for (const e of others(f, t, 1, u, t).slice(0, 1)) hit(f, u, e, [120, 180, 270], 'AP'); } }),
 
   Lillia: B({ cast(f, u, t) { healSelf(f, u, [305, 375, 575]); for (const e of near(f, t || u, 1, u)) { hit(f, u, e, [120, 180, 270], 'AP'); f.status(e, 'weaken', 5, { pct: 0.1 }); } } }),
 
@@ -609,10 +609,10 @@ export const unitsAll = {
 
   Thresh: B({
     cast(f, u) {
-      healSelf(f, u, [350, 450, 2000]);
+      healSelf(f, u, [320, 440, 2000]);
       f.mod(u, { stat: 'dur', add: 0.15, until: f.time + 3 });
       const list = closest(f, u, 3);
-      for (let s = 1; s <= 3; s++) f.after(s, () => { for (const e of list) if (e.alive) { const d = S(u, [80, 100, 1000]) * ap(f, u) / 3; e.maxHp -= d; e.hp = Math.min(e.hp, e.maxHp); if (e.hp <= 0) f.kill(e, u); f.addMaxHp(u, d); } }, u);
+      for (let s = 1; s <= 3; s++) f.after(s, () => { for (const e of list) if (e.alive) { const d = S(u, [50, 75, 1000]) * ap(f, u) / 3; e.maxHp -= d; e.hp = Math.min(e.hp, e.maxHp); if (e.hp <= 0) f.kill(e, u); f.addMaxHp(u, d); } }, u);
     },
   }),
 

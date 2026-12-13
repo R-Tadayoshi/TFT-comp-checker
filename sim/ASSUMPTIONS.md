@@ -101,3 +101,5 @@ AD scaling fix (wiki, Dec 12): "X% AD" now means X% of the unit's total attack d
 Wiki numbers applied Dec 12 (second batch): Garen, Samira, Ezreal, Jhin, Kayn, Yunara, Yone, Gwen, Seraphine (Rising Star = ally 3-star, Superstar = 3 allies 3-star: GUESS), Lillia heal.
 
 Wiki numbers applied Dec 12 (third batch): Zeri, Camille, Lucian, Qiyana, Tristana, Draven, Graves, Viego, Mordekaiser, Aphelios. Result: 150 lobbies 0.785 / 82.5%; comp-level 0.642.
+
+Dec 13: Gu Feng, Hitmaker and True Damage trait texts re-read on the wiki, the code already matches (Gu Feng 2% AD/AP + 2 armor/MR per level, 2% HP at 3; True Damage 18/30%). Not modelled: Gu Feng scrolls at 4, True Damage Bling rewards. Manager now every 5 s (wiki). Thresh, Illaoi numbers corrected. Fresh lobbies (300, never used for tuning): 0.788 vs baseline 0.748.

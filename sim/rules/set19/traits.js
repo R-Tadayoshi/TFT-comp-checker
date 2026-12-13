@@ -115,7 +115,7 @@ export const traits = {
   Manager(f, u, lvl, { data }) {
     if (!u.spotlight) return; // the ally on the spotlight hex: the one with the most items (GUESS)
     const give = () => { f.mod(u, { stat: 'ad', add: 0.06 }); f.mod(u, { stat: 'ap', add: 6 }); if (lvl >= 2) f.gainMana(u, 8); };
-    f.on(u, 'combatStart', give); f.every(u, 6, give); // GUESS: every 6 s
+    f.on(u, 'combatStart', give); f.every(u, 5, give); // wiki TFT:Manager: at combat start and every 5 seconds
   },
   'Ionic Spark'(f, u, lvl, { data }) {
     if (!has(data, u.name, 'Ionic Spark')) return;
