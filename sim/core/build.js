@@ -33,7 +33,8 @@ export function unitSpec(data, rules, { name, star = 1, items = [], row, col, r,
     if (!it) throw new Error(`Unknown item: ${itName}`);
     // Official flat stats when the data has them (it.flat), otherwise the components' stats added together.
     const flat = it.flat || (it.components ? addParts(it.components.map((id) => comps.get(id))) : it.stats);
-    pushFlat(mods, flat, it.name);
+    const k = rules.itemStatScale ?? 1; // experiment knob: scales an item's flat stats (not its effect)
+    pushFlat(mods, k === 1 ? flat : Object.fromEntries(Object.entries(flat || {}).map(([a, b]) => [a, typeof b === 'number' ? b * k : b])), it.name);
     if (it.components) { // components is [] for radiant and artifact items
       const hook = rules.items && rules.items[it.name];
       if (hook) install.push(hook); else missing.push(it.name);
