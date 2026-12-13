@@ -66,34 +66,48 @@ const S = {
   held: null,                // index of the field object picked up to move
   filters: { q: '', cost: 0, trait: '' },
   rules: {}, tinfo: null, traitsOn: true,
+  side: 'me',                // which board the editor shows: 'me' or 'opp'
+  other: { team: [], props: [], cap: 9 }, // the board not being edited right now
 };
+// Your board and the opponent board, whichever side is being edited.
+const mineSide = () => (S.side === 'me' ? { team: S.team, props: S.props, cap: S.cap } : S.other);
+const oppSide = () => (S.side === 'opp' ? { team: S.team, props: S.props, cap: S.cap } : S.other);
+function switchSide(side) {
+  if (side === S.side) return;
+  const cur = { team: S.team, props: S.props, cap: S.cap };
+  S.team = S.other.team; S.props = S.other.props; S.cap = S.other.cap;
+  S.other = cur; S.side = side;
+  S.ref = S.team[0] || S.ref;
+  persist(); render();
+}
 let dragging = null; // { kind: 'pool' | 'unit', id }
-const sim = createSimView({ S, h, $, pic, persist, render, addUnit, flash });
+const sim = createSimView({ S, h, $, pic, persist, render, addUnit, flash, mineSide, oppSide, switchSide });
 
 /* ───────────── persistence & share link ───────────── */
 
+const encTeam = (team) => team.map((u) => [u.id, u.star, u.items.join('+'), u.mode || '', u.pos ?? ''].map(encodeURIComponent).join('~')).join(',');
 function encodeHash() {
-  const c = S.team
-    .map((u) => [u.id, u.star, u.items.join('+'), u.mode || '', u.pos ?? ''].map(encodeURIComponent).join('~'))
-    .join(',');
-  const p = S.props.map((x) => `${x.kind}~${x.pos}`).join(',');
-  return `n=${S.cap}&c=${c}` + (p ? `&p=${p}` : '');
+  const me = mineSide(), op = oppSide();
+  const p = me.props.map((x) => `${x.kind}~${x.pos}`).join(',');
+  return `n=${me.cap}&c=${encTeam(me.team)}` + (p ? `&p=${p}` : '') + (op.team.length ? `&on=${op.cap}&o=${encTeam(op.team)}` : '') + (S.side === 'opp' ? '&s=opp' : '');
 }
 
 function decodeHash(hash) {
-  const out = { cap: null, team: [], props: [] };
+  const out = { cap: null, team: [], props: [], opp: [], oppCap: null, side: 'me' };
+  const units = (v) => v.split(',').map((unit) => {
+    const [id, star, items, mode, pos] = unit.split('~').map((s) => decodeURIComponent(s || ''));
+    return { id, star: Number(star) || 2, items: items ? items.split('+') : [], mode: mode || undefined, pos: pos === '' || pos == null ? undefined : Number(pos) };
+  });
   for (const part of hash.replace(/^#/, '').split('&')) {
     const i = part.indexOf('=');
     if (i < 0) continue;
     const k = part.slice(0, i), v = part.slice(i + 1);
     if (k === 'n') out.cap = Number(v) || null;
     if (k === 'p' && v) out.props = v.split(',').map((x) => { const [kind, pos] = x.split('~'); return { kind, pos: Number(pos) }; }).filter((x) => ['instrument', 'idol', 'clone'].includes(x.kind) && x.pos >= 0 && x.pos < 28);
-    if (k === 'c' && v) {
-      for (const unit of v.split(',')) {
-        const [id, star, items, mode, pos] = unit.split('~').map((s) => decodeURIComponent(s || ''));
-        out.team.push({ id, star: Number(star) || 2, items: items ? items.split('+') : [], mode: mode || undefined, pos: pos === '' || pos == null ? undefined : Number(pos) });
-      }
-    }
+    if (k === 'c' && v) out.team = units(v);
+    if (k === 'o' && v) out.opp = units(v);
+    if (k === 'on') out.oppCap = Number(v) || null;
+    if (k === 's' && v === 'opp') out.side = 'opp';
   }
   return out;
 }
@@ -144,7 +158,8 @@ function cleanTeam(list) {
 
 function persist() {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ set: S.data.meta.set, cap: S.cap, team: S.team, props: S.props, traitsOn: S.traitsOn }));
+    const me = mineSide(), op = oppSide();
+    localStorage.setItem(KEY, JSON.stringify({ set: S.data.meta.set, cap: me.cap, team: me.team, props: me.props, opp: op.team, oppCap: op.cap, traitsOn: S.traitsOn }));
   } catch { /* private mode: fine */ }
   history.replaceState(null, '', '#' + encodeHash());
 }
@@ -152,10 +167,12 @@ function persist() {
 function restore() {
   try { const pref = JSON.parse(localStorage.getItem(KEY) || 'null'); if (pref && pref.traitsOn === false) S.traitsOn = false; } catch { /* ignore */ }
   const fromHash = decodeHash(location.hash);
-  if (fromHash.team.length) {
+  if (fromHash.team.length || fromHash.opp.length) {
     S.team = cleanTeam(fromHash.team);
     S.props = fromHash.props;
     if (fromHash.cap) S.cap = fromHash.cap;
+    S.other = { team: cleanTeam(fromHash.opp), props: [], cap: fromHash.oppCap || 9 };
+    if (fromHash.side === 'opp') { const cur = { team: S.team, props: S.props, cap: S.cap }; S.team = S.other.team; S.props = []; S.cap = S.other.cap; S.other = cur; S.side = 'opp'; }
   } else {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -163,6 +180,7 @@ function restore() {
         S.team = cleanTeam(saved.team || []);
         S.props = (saved.props || []).filter((x) => x && x.pos >= 0 && x.pos < SIZE);
         if (saved.cap) S.cap = saved.cap;
+        S.other = { team: cleanTeam(saved.opp || []), props: [], cap: saved.oppCap || 9 };
       }
     } catch { /* ignore */ }
   }
@@ -377,6 +395,13 @@ function propHint() {
 }
 const PROP = { instrument: ['♪', 'Instrument'], idol: ['◆', 'Infernal Idol'], clone: ['R', 'Rakan clone'] };
 
+function renderSide() {
+  const seg = $('#side-seg');
+  if (seg) seg.replaceChildren(...[['me', 'My board'], ['opp', 'Opponent board']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(S.side === k), onclick: () => switchSide(k), text: l + (k !== S.side && S.other.team.length ? ` (${S.other.team.length})` : '') })));
+  const head = $('#team-h'); if (head) head.textContent = S.side === 'opp' ? 'Opponent board' : 'Your comp';
+  document.body.classList.toggle('editing-opp', S.side === 'opp');
+  const vs = $('#sim-vs'); if (vs) vs.disabled = !(mineSide().team.length && oppSide().team.length);
+}
 function renderTeam() {
   const box = $('#team');
   const byPos = new Map(S.team.map((u) => [u.pos, u]));
@@ -508,6 +533,35 @@ function specialStrip(c, u, held) {
         onclick: () => { if (u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } },
         pic(it.icon, it.name, 34), h('b', { text: pct(n / ctx.n, 0) }), h('span', { text: avg.toFixed(2) })); })));
 }
+// Pick any item by hand, including a second or third copy of the same item.
+function itemPicker(c, u) {
+  const open = (S.pickOpen || {})[u.id];
+  const full = u.items.length >= MAX_ITEMS;
+  const toggle = h('button', { class: 'g-more', type: 'button', onclick: () => { S.pickOpen = { ...(S.pickOpen || {}), [u.id]: !open }; render(); }, text: open ? 'Hide item list' : 'Pick any item' });
+  if (!open) return toggle;
+  const kind = (S.pickKind || {})[u.id] || 'normal';
+  const list = kind === 'normal' ? S.data.items.filter((it) => it.name !== "Thief's Gloves") : (S.data.specialItems || []).filter((it) => it.kind === kind);
+  const tabs = h('div', { class: 'g-picktabs' }, [['normal', 'Craftable'], ['radiant', 'Radiant'], ['artifact', 'Artifact']].map(([k, l]) =>
+    h('button', { type: 'button', 'aria-pressed': String(kind === k), onclick: () => { S.pickKind = { ...(S.pickKind || {}), [u.id]: k }; render(); }, text: l })));
+  const grid = h('div', { class: 'g-pick' }, [...list].sort((a, b) => a.name.localeCompare(b.name)).map((it) => {
+    const n = u.items.filter((x) => x === it.id).length;
+    return h('button', { type: 'button', class: 'g-ic' + (n ? ' have' : '') + (it.kind && it.kind !== 'normal' ? ' k-' + it.kind : ''), disabled: full,
+      title: `${it.name}${it.desc ? '\n' + it.desc : ''}${n ? `\n${n} on ${c.name} already` : ''}${full ? '\nAll 3 slots are full: click an item in the slots to remove it' : ''}`,
+      onclick: () => { if (u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } }, pic(it.icon, it.name, 30), n ? h('span', { class: 'g-cnt', text: `${n}` }) : null);
+  }));
+  return h('div', { class: 'g-picker' }, toggle, tabs, grid);
+}
+
+// Components still needed for a build, as small icons with counts (anvil-only items named instead).
+function compStrip(cnt, specials = []) {
+  const cname = (id) => (S.comp[id] ? S.comp[id].name : id);
+  const parts = Object.entries(cnt);
+  if (!parts.length && !specials.length) return h('span', { class: 'g-comps done', text: 'Complete' });
+  return h('span', { class: 'g-comps' },
+    parts.length ? h('span', { class: 'muted', text: 'Needs' }) : null,
+    ...parts.map(([k, n]) => h('span', { class: 'need', title: `${n}× ${cname(k)}` }, pic((S.comp[k] || {}).icon, cname(k), 18, 'sq'), n > 1 ? h('span', { text: `×${n}` }) : null)),
+    ...specials.map((it) => h('span', { class: 'need k-special', title: it.desc, text: srcOf(it) })));
+}
 const srcOf = (it) => (it.kind === 'radiant' ? 'Radiant anvil or augment' : 'Artifact anvil or augment');
 function guideCard(u) {
   const c = S.champ[u.id];
@@ -559,7 +613,8 @@ function guideCard(u) {
                 onclick: () => { if (!have && u.items.length < MAX_ITEMS) { u.items.push(it.id); persist(); render(); } } }, pic(it.icon, it.name, 34));
             })),
             h('span', { class: 'g-num' }, h('b', { class: worth, text: b.avg.toFixed(2) }),
-              h('span', { class: 'g-n' + (b.n < 30 ? ' few' : ''), text: `${b.n}` })));
+              h('span', { class: 'g-n' + (b.n < 30 ? ' few' : ''), text: `${b.n}` })),
+            compStrip(cnt, its.filter((it, i) => !haveIt[i] && it.kind && it.kind !== 'normal')));
         }))
       : h('p', { class: 'muted small', text: held.length ? 'No recorded builds have all of these items. Click one above to take it off.' : 'Not enough games yet.' });
     if (list.length > 3) more = h('button', { class: 'g-more', type: 'button', onclick: () => { S.openCards = { ...(S.openCards || {}), [u.id]: !open }; render(); }, text: open ? 'Show less' : `Show ${list.length - 3} more` });
@@ -578,7 +633,7 @@ function guideCard(u) {
       pic(c.icon, c.name, 40),
       h('div', { class: 'g-title' }, h('b', { text: c.name }), h('span', { class: 'muted small', text: g.src === 'real' ? `usually places ${g.avg.toFixed(2)}${held.length ? ' with these items' : ''}` : g.src === 'meta' ? 'MetaTFT item list (no full builds)' : 'estimate' })),
       slots),
-    needLine, body, more, specialStrip(c, u, held),
+    needLine, body, more, specialStrip(c, u, held), itemPicker(c, u),
     h('p', { class: 'muted small g-basis', text: g.basis.replace(/, \d+ full builds$/, '') }));
 }
 
@@ -599,6 +654,7 @@ function render() {
   const caret = focus === 'itemq' ? document.activeElement.selectionStart : null;
   S.tinfo = applyTraits({ team: S.team, champ: S.champ, trait: S.trait, rules: S.rules });
   if (syncProps()) persist();
+  renderSide();
   renderPool();
   renderTeam();
   renderTraits();
@@ -652,7 +708,8 @@ function setupControls() {
     if (u) removeUnit(u);
   });
 
-  $('#sim-run').addEventListener('click', sim.run);
+  $('#sim-run').addEventListener('click', () => { if (S.side === 'opp') switchSide('me'); sim.run(); });
+  $('#sim-vs').addEventListener('click', () => sim.runVs());
   $('#btn-share').addEventListener('click', async () => {
     persist();
     try { await navigator.clipboard.writeText(location.href); flash('Link copied. It holds your whole comp.'); }
@@ -669,7 +726,7 @@ function setupControls() {
   window.addEventListener('hashchange', () => {
     if (location.hash === '#' + encodeHash()) return;
     const d = decodeHash(location.hash);
-    if (d.team.length) { S.team = cleanTeam(d.team); S.props = d.props; if (d.cap) S.cap = d.cap; S.ref = S.team[0] || S.ref; render(); }
+    if (d.team.length) { S.side = 'me'; S.team = cleanTeam(d.team); S.props = d.props; if (d.cap) S.cap = d.cap; S.other = { team: cleanTeam(d.opp), props: [], cap: d.oppCap || 9 }; S.ref = S.team[0] || S.ref; render(); }
   });
 }
 

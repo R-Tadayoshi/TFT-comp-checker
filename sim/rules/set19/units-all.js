@@ -6,8 +6,10 @@
 
 const S = (u, v) => (Array.isArray(v) ? v[Math.min(2, u.star - 1)] * (u.star >= 4 ? 1.75 : 1) : v); // 4-star: about 1.75x the 3-star numbers (Neeko 155 -> 275, Lillia 270 -> 460 on the wiki)
 const ap = (f, u) => f.stat(u, 'ap') / 100;
-const adr = (f, u) => (process.env.ADMODE === 'base' ? (u.base.ad > 0 ? f.stat(u, 'ad') / u.base.ad : 1) : f.stat(u, 'ad') / 100);
-const scale = (f, u, k) => (k === 'AP' ? ap(f, u) : k === 'AD' ? adr(f, u) : k === 'ADAP' ? (process.env.ADMODE === 'base' ? ap(f, u) * adr(f, u) : 0.88 * adr(f, u) + 0.12 * ap(f, u)) : 1);
+// Test switches for the validators (Node only). In the browser there is no process, so this is empty.
+const ENV = (typeof process !== 'undefined' && process.env) || {};
+const adr = (f, u) => (ENV.ADMODE === 'base' ? (u.base.ad > 0 ? f.stat(u, 'ad') / u.base.ad : 1) : f.stat(u, 'ad') / 100);
+const scale = (f, u, k) => (k === 'AP' ? ap(f, u) : k === 'AD' ? adr(f, u) : k === 'ADAP' ? (ENV.ADMODE === 'base' ? ap(f, u) * adr(f, u) : 0.88 * adr(f, u) + 0.12 * ap(f, u)) : 1);
 // Exact "X% AD + Y% AP" damage: the two parts add up (wiki texts).
 const adap = (f, u, adVals, apVals) => S(u, adVals) * adr(f, u) + S(u, apVals) * ap(f, u);
 const hitAA = (f, u, t, adVals, apVals, type = 'physical', opts = {}) => (t && t.alive ? f.damage(u, t, adap(f, u, adVals, apVals), type, { ability: true, ...opts }) : 0);
@@ -294,7 +296,7 @@ export const unitsAll = {
         const move = i % 3;
         if (move === 0) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]); raw(f, u, c, d, 'physical'); for (const e of others(f, c, 2, u, c)) raw(f, u, e, d * 0.4, 'physical'); }
         if (move === 1) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 1.35; raw(f, u, c, d, 'physical'); f.status(c, 'stun', 1); for (const e of others(f, c, 1, u, c)) raw(f, u, e, d * 0.5, 'physical'); }
-        if (move === 2) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 2.25; const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * Number(process.env.LEE_TRUE || 4), 'true'); c.leeMark = true; }
+        if (move === 2) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 2.25; const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * Number(ENV.LEE_TRUE || 4), 'true'); c.leeMark = true; }
       }
     },
   }),

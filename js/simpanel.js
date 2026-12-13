@@ -220,3 +220,20 @@ export async function suggestChanges(data, team, boards, res, onProgress, { leve
   }
   return { base: full, picks };
 }
+
+// Player damage after a lost fight: a base by stage plus 1 per surviving enemy unit
+// (Riot's system since patch 14.8; GUESS that Set 19 still uses it).
+export const STAGE_DAMAGE = { 2: 2, 3: 5, 4: 8, 5: 10, 6: 12, 7: 17 };
+
+// One specific board against another, like a fight predictor: win/draw/loss, survivors, per-unit survival and damage.
+// Both teams use their own board positions (row 0 is each player's front row).
+export function fightBoard(data, myTeam, oppTeam, { runs = 120, myLevel = 9, oppLevel = 9, props = undefined, stage = 5, seed = 101 } = {}) {
+  const build = (team, level, side, pr) => {
+    const specs = team.map((u) => ({ ...unitSpec(data, rulesFor(data.meta.set), { name: u.name, star: u.star, items: u.items, row: Math.floor(u.pos / COLS), col: u.pos % COLS }), extraTraits: [] }));
+    rulesFor(data.meta.set).applyTraits(data, specs, { level, team: side, props: pr });
+    return specs;
+  };
+  const r = simulate(() => [build(myTeam, myLevel, 0, props), build(oppTeam, oppLevel, 1, undefined)], { runs, seed });
+  const base = STAGE_DAMAGE[stage] ?? 10;
+  return { ...r, stage, dmgToMe: base + r.survivorsWhenWon[1], dmgToThem: base + r.survivorsWhenWon[0] };
+}

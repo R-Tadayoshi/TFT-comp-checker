@@ -1,6 +1,6 @@
 // The "Simulated fights" panel: layout, colours and the buttons around the simulator (js/simpanel.js).
 // app.js passes in what it owns (state and a few helpers), so this file has no imports from app.js.
-import { loadBoards, fightAll, itemEffects, searchLayout, diagnose, suggestChanges, notSimulated } from './simpanel.js';
+import { loadBoards, fightAll, fightBoard, STAGE_DAMAGE, itemEffects, searchLayout, diagnose, suggestChanges, notSimulated } from './simpanel.js';
 import { COLS } from './board.js';
 
 const LEVELS = [3, 4, 5, 6, 7, 8, 9];
@@ -11,7 +11,7 @@ const KIND = {
 const rateClass = (v) => (v >= 0.6 ? 'good' : v >= 0.4 ? 'mid' : 'bad');
 const pts = (v) => (v >= 0 ? '+' : '−') + Math.abs(Math.round(v * 100));
 
-export function createSimView({ S, h, $, pic, persist, render, addUnit, flash }) {
+export function createSimView({ S, h, $, pic, persist, render, addUnit, flash, mineSide, oppSide, switchSide }) {
   const data0 = (name) => S.data.champions.find((c) => c.name === name.replace(/ clone$/, ''));
   const myLevel = () => Math.min(10, Math.max(1, S.team.length));
   const oppLevel = () => S.simLevel || Math.min(9, Math.max(3, myLevel()));
@@ -194,6 +194,74 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
     try { fillWhy(await diagnose(S.data, team, pool, res, { level: L, props })); } catch { whyBox.replaceChildren(h('p', { class: 'muted small', text: 'The diagnosis could not run for this board.' })); }
   }
 
+  /* ── one board against one board (like a fight predictor) ── */
+
+  const specOf = (team) => team.map((u) => ({ name: S.champ[u.id].name, star: u.star, items: u.items.map((id) => S.item[id]).filter(Boolean).map((i) => i.name), pos: u.pos ?? 0 }));
+
+  async function runVs(runs = 120) {
+    const out = $('#sim-out'), btn = $('#sim-vs');
+    out.classList.remove('idle');
+    const me = mineSide(), op = oppSide();
+    if (!me.team.length || !op.team.length) {
+      out.replaceChildren(h('div', { class: 'sim-note' }, 'Build both boards first: switch to “Opponent board” above your board and add its units, stars and items.'));
+      return;
+    }
+    btn.disabled = true;
+    out.replaceChildren(h('div', { class: 'sim-note' }, `Simulating ${runs} fights…`));
+    await tick();
+    const stage = S.vsStage || 5;
+    const A = specOf(me.team), B = specOf(op.team);
+    const lvA = Math.min(10, Math.max(1, A.length)), lvB = Math.min(10, Math.max(1, B.length));
+    const propList = me.props.map((p) => ({ kind: p.kind, row: Math.floor(p.pos / COLS), col: p.pos % COLS }));
+    let r;
+    try { r = fightBoard(S.data, A, B, { runs, myLevel: lvA, oppLevel: lvB, props: propList, stage }); }
+    catch (e) { out.replaceChildren(h('div', { class: 'sim-note' }, 'The simulator could not run these boards: ' + e.message)); btn.disabled = false; return; }
+
+    const P = (v) => Math.round(v * 100) + '%';
+    const outcome = (label, v, cls) => h('div', { class: 'vs-out ' + cls }, h('span', { class: 'rate-l', text: label }), h('b', { text: P(v) }), h('span', { class: 'rate-bar' }, h('i', { style: `width:${Math.round(v * 100)}%` })));
+    const win = r.wins / r.runs, draw = r.draws / r.runs, loss = r.losses / r.runs;
+    const stageSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Stage for player damage' },
+      Object.keys(STAGE_DAMAGE).map((n) => h('button', { type: 'button', 'aria-pressed': String(stage === Number(n)), text: n, onclick: () => { S.vsStage = Number(n); runVs(runs); } })));
+    const fact = (label, value, sub) => h('div', { class: 'vs-fact' }, h('span', { class: 'muted small', text: label }), h('b', { text: value }), sub ? h('span', { class: 'muted small', text: sub }) : null);
+
+    const unitRow = (u) => {
+      const c = data0(u.name);
+      const cls = u.survived >= 0.6 ? 'good' : u.survived >= 0.3 ? 'mid' : 'bad';
+      return h('li', { class: 'vs-unit', title: `${u.name}: survives ${P(u.survived)} of fights, deals ${Math.round(u.dealt).toLocaleString()} damage, takes ${Math.round(u.taken).toLocaleString()}, ${u.casts.toFixed(1)} casts.` + (u.survived < 0.5 ? ` Usually dies around ${u.diedAt.toFixed(0)} s.` : '') },
+        c ? pic(c.icon, c.name, 28) : null,
+        h('span', { class: 'vs-name', text: u.name }),
+        h('span', { class: 'rate-bar vs-bar ' + cls }, h('i', { style: `width:${Math.round(u.survived * 100)}%` })),
+        h('b', { class: 'vs-pct ' + cls, text: P(u.survived) }),
+        h('span', { class: 'muted small vs-dmg', text: Math.round(u.dealt).toLocaleString() + ' dmg' }));
+    };
+    const side = (t) => r.units.filter((u) => u.team === t && !u.summon).sort((a, b) => b.survived - a.survived || b.dealt - a.dealt);
+    const posUnits = (team) => specOf(team).map((u) => ({ ...u }));
+
+    out.replaceChildren(
+      section('s-result', 'Fight prediction',
+        h('div', { class: 'vs-outs' }, outcome('You win', win, 'good'), outcome('Draw (time runs out)', draw, 'mid'), outcome('You lose', loss, 'bad')),
+        h('div', { class: 'vs-facts' },
+          fact('Units left, you', r.survivors[0].toFixed(1), `of ${A.length}`),
+          fact('Units left, them', r.survivors[1].toFixed(1), `of ${B.length}`),
+          fact('Fight length', r.avgTime.toFixed(1) + ' s'),
+          fact('Damage to you if you lose', Math.round(r.dmgToMe) + ' HP', loss ? '' : 'never happened'),
+          fact('Damage to them if you win', Math.round(r.dmgToThem) + ' HP', win ? '' : 'never happened')),
+        h('div', { class: 'sim-level' }, h('span', { class: 'muted small', text: 'Stage (sets player damage)' }), stageSeg)),
+      section('s-surv', 'Chance each unit survives',
+        h('div', { class: 'sim-cols' },
+          h('div', null, h('h4', { class: 'sub good', text: 'Your units' }), h('ul', { class: 'vs-list' }, side(0).map(unitRow))),
+          h('div', null, h('h4', { class: 'sub bad', text: 'Their units' }), h('ul', { class: 'vs-list' }, side(1).map(unitRow))))),
+      section('s-boards', 'Boards',
+        h('div', { class: 'sim-cols' },
+          h('div', null, h('h4', { class: 'sub', text: 'Yours (top row is your front)' }), miniBoard(posUnits(me.team), { detail: true })),
+          h('div', null, h('h4', { class: 'sub', text: 'Theirs (top row is their front)' }), miniBoard(posUnits(op.team), { detail: true })))),
+      h('div', { class: 'sim-btns' },
+        h('button', { class: 'btn', type: 'button', text: runs < 500 ? 'Run 500 fights' : 'Run again', onclick: () => runVs(500) }),
+        h('button', { class: 'btn ghost', type: 'button', text: 'Edit the opponent board', onclick: () => { switchSide('opp'); $('#team-h').scrollIntoView({ behavior: 'smooth' }); } })),
+      h('div', { class: 'sim-note' }, `${r.runs} fights with small random differences (crits, targeting). Pure combat: no augments. Your level ${lvA}, theirs ${lvB} (from the number of units). Player damage = stage base + 1 per surviving enemy unit (current Riot rule, not confirmed for Set 19). A draw is a fight that hits the time limit.`));
+    btn.disabled = false;
+  }
+
   // Before the first run the box already has its final shape, with a hint on top.
   function idle() {
     const out = $('#sim-out');
@@ -202,5 +270,5 @@ export function createSimView({ S, h, $, pic, persist, render, addUnit, flash })
     out.classList.add('idle');
   }
 
-  return { run: () => { $('#sim-out').classList.remove('idle'); return run(); }, idle };
+  return { run: () => { $('#sim-out').classList.remove('idle'); return run(); }, runVs: () => runVs(), idle };
 }

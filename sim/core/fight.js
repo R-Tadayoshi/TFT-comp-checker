@@ -308,6 +308,7 @@ export class Fight {
         name: u.name, team: u.team, alive: u.alive, hp: Math.round(u.hp), maxHp: Math.round(u.maxHp),
         dealt: u.dealt.physical + u.dealt.magic + u.dealt.true, byType: { ...u.dealt }, bySource: { ...u.bySource },
         taken: u.taken, healed: u.healed, casts: u.casts, attacks: u.attacks, diedAt: u.diedAt ?? null,
+        summon: !!u.summon || u.name === 'Infernal Idol' || / clone$/.test(u.name),
       })),
     };
   }
