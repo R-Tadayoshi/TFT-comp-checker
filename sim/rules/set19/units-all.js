@@ -288,12 +288,13 @@ export const unitsAll = {
       const moves = Math.min(u.leeLen, S(u, [2, 2, 99]) + (u.casts - 1));
       u.castUntil = f.time + 0.5 * moves; // every move of the combo takes about half a second, during which he cannot act
       // Celestial Punch on a marked target: the text says 400% bonus true damage but not 400% of what. GUESS: 100% of the punch (400% made Gu Feng comps far too strong against real results)
+      // game data: PunchBonusPercent 4 = 400% of the punch as true damage when the target is already marked
       for (let i = 0; i < moves; i++) {
         const c = t && t.alive ? t : f.nearest(u); if (!c) return;
         const move = i % 3;
         if (move === 0) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]); raw(f, u, c, d, 'physical'); for (const e of others(f, c, 2, u, c)) raw(f, u, e, d * 0.4, 'physical'); }
         if (move === 1) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 1.35; raw(f, u, c, d, 'physical'); f.status(c, 'stun', 1); for (const e of others(f, c, 1, u, c)) raw(f, u, e, d * 0.5, 'physical'); }
-        if (move === 2) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 2.25; const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * 1, 'true'); c.leeMark = true; }
+        if (move === 2) { const d = adap(f, u, [200, 320, 9900], [15, 20, 660]) * 2.25; const dealt = raw(f, u, c, d, 'physical'); if (c.leeMark) raw(f, u, c, dealt * Number(process.env.LEE_TRUE || 4), 'true'); c.leeMark = true; }
       }
     },
   }),
@@ -659,14 +660,12 @@ export const unitsAll = {
   }),
 
   'Akali (K/DA)': B({
-    // wiki: skateboard 70/105 % AD + 10/15 % AP, leaves paint (10% vulnerable); every 3rd cast ignites painted enemies for 325% of the skateboard damage they took
+    // game data (MetaTFT/PBE) and wiki: skateboard 70/105 % AD + 10/15 % AP (Calc1), paint = 10% vulnerable;
+    // every 3rd cast ignites ALL painted enemies for 325% of Calc1 (her damage value, not the damage they took)
     cast(f, u, t) {
-      u.paint = u.paint || new Map();
-      for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) {
-        const d = raw(f, u, e, S(u, [70, 105, 5000]) * adr(f, u) + S(u, [10, 15, 999]) * ap(f, u), 'physical');
-        u.paint.set(e, (u.paint.get(e) || 0) + d); f.status(e, 'vulnerable', 99, { pct: 0.1 });
-      }
-      if (u.casts % 3 === 0) { for (const [e, d] of u.paint) raw(f, u, e, d * 3.25, 'physical'); u.paint.clear(); }
+      u.paint = u.paint || new Set();
+      for (const e of [t, ...others(f, t || u, 1, u, t).slice(0, 2)]) if (e) { raw(f, u, e, adap(f, u, [70, 105, 5000], [10, 15, 999]), 'physical'); u.paint.add(e); f.status(e, 'vulnerable', 99, { pct: 0.1 }); }
+      if (u.casts % 3 === 0) { const d = adap(f, u, [70, 105, 5000], [10, 15, 999]) * 3.25; for (const e of u.paint) if (e.alive) raw(f, u, e, d, 'physical'); }
     },
   }),
 
