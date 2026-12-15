@@ -111,3 +111,8 @@ Dec 13: item stat scaling tested (ITEM_SCALE, now wired in build.js, default 1).
 Dec 13: knowledge base moved to Notion ('TFT Set 19 Sim Knowledge Base'): every unit, trait, item and open question with its source and sim status. Check it before asking for info. Fixed today to the wiki: Yorick, Galio, Bard, Locke, Smeech, Twisted Fate, Nidalee, Briar, Baron minions, Shyvana, Vayne, Amumu, Alistar (3 hexes), Akali True Damage, Janna gale. 300 unseen lobbies: 0.793 / 83.0% (was 0.788 / 82.5%).
 
 Dec 13: Riot game data (MetaTFT lookup file, PBE Dec 1) saved as config/snapshots/set19.gamedata-pbe.json. Formulas are exact; numbers can lag the live wiki. From it: Akali K/DA ignite = 325% of her skateboard damage value on every painted enemy (fixed); Lee Sin bonus true damage = 400% of the punch on an already-marked target (set; no effect on accuracy, it rarely happens); Producer converts bonus AD and AS to AP (rate not in the data); Record Mogul 5% amp and 25 HP per kill (matches).
+
+## Dec 15 download (new personal-use dev key)
+- Run 49498673653: 11,675 lobbies total on match-data (about 2,400 not used before). Site rebuilt from them (pages run 49505194454).
+- Benchmark on 300 of the never-used lobbies: rank correlation 0.786 (gold baseline 0.741), pairs ordered 82.5% (80.6%), right half 82.0% (79.8%), strongest board 1st in 171/300, top 4 in 290/300. Same overrated/underrated units as before (Akali TD, Ashe, Syndra, Senna, Lulu; Ezreal, Jhin, Thresh, Kai'Sa, Alistar).
+- Not modelled items seen: Tactician's Crown/Cape/Shield, Chalice of Power, Heavenscale Heavenly Prayer, Zeke's Herald, Randuin's Omen.
